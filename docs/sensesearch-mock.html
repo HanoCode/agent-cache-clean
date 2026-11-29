@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SenseScrub · Agent Cache Cleaner</title>
+<style>
+/* ============================================================
+   SenseScrub design system — magpie-derived, dense & utility
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --r-sm:6px;--r-md:9px;--r-lg:12px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;
+  --mono:"SF Mono","JetBrains Mono","Consolas",ui-monospace,monospace;
+
+  /* semantic risk colors — global, never reused */
+  --prot:#9aa0a6;      /* ⛔ 保护 */
+  --sens:#e5484d;      /* 🔴 敏感 */
+  --regret:#e8954a;    /* 🟡 可再生 */
+  --confirm:#007aff;   /* 🟠 待确认 */
+  --safe:#3aa76d;      /* 🟢 安全 */
+  --unknown:#b0b4ba;   /* ⚪ 未识别 */
+}
+
+/* ---------- light theme (magpie default paper) ---------- */
+html[data-theme="light"]{
+  --bg-app:#f5f4f1;
+  --bg-paper:#faf9f7;
+  --bg-raised:#ffffff;
+  --bg-hover:#f0eeea;
+  --bg-active:#e9e6e1;
+  --hairline:rgba(0,0,0,.06);
+  --hairline-strong:rgba(0,0,0,.11);
+  --ink:#1d1c19;
+  --ink-2:#5b574f;
+  --ink-3:#8b877e;
+  --ink-4:#b8b3aa;
+  --accent:#007aff;
+  --accent-soft:rgba(0,122,255,.10);
+  --accent-ink:#ffffff;
+  --green-soft:rgba(58,167,109,.12);
+  --red-soft:rgba(229,72,77,.10);
+  --amber-soft:rgba(232,149,74,.12);
+  --scroll-thumb:rgba(0,0,0,.18);
+  --shadow-1:0 1px 2px rgba(20,18,12,.04),0 1px 1px rgba(20,18,12,.03);
+  --shadow-2:0 4px 14px rgba(20,18,12,.07),0 1px 3px rgba(20,18,12,.04);
+  --shadow-3:0 18px 50px rgba(20,18,12,.18),0 4px 12px rgba(20,18,12,.10);
+}
+
+/* ---------- dark theme (magpie "Midnight") ---------- */
+html[data-theme="dark"]{
+  --bg-app:#0d0f12;
+  --bg-paper:#13161a;
+  --bg-raised:#1a1e24;
+  --bg-hover:#20252c;
+  --bg-active:#272d35;
+  --hairline:rgba(255,255,255,.07);
+  --hairline-strong:rgba(255,255,255,.13);
+  --ink:#e8eaed;
+  --ink-2:#a0a6ae;
+  --ink-3:#6b7280;
+  --ink-4:#4a5057;
+  --accent:#3b82f6;
+  --accent-soft:rgba(59,130,246,.14);
+  --accent-ink:#ffffff;
+  --green-soft:rgba(58,167,109,.16);
+  --red-soft:rgba(229,72,77,.14);
+  --amber-soft:rgba(232,149,74,.14);
+  --scroll-thumb:rgba(255,255,255,.16);
+  --shadow-1:0 1px 2px rgba(0,0,0,.3);
+  --shadow-2:0 4px 14px rgba(0,0,0,.35);
+  --shadow-3:0 18px 50px rgba(0,0,0,.55);
+}
+
+html,body{height:100%;font-family:var(--font);-webkit-font-smoothing:antialiased;
+  color:var(--ink);background:var(--bg-app);overflow:hidden;font-size:13px;line-height:1.45}
+
+button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select{font-family:inherit;font-size:inherit;color:inherit}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ============================================================
+   APP SHELL — titlebar / sidebar / main
+   ============================================================ */
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- titlebar (traffic lights + tabs, magpie style) ---------- */
+.titlebar{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:14px;
+  padding:0 14px 0 16px;background:var(--bg-paper);
+  border-bottom:1px solid var(--hairline);-webkit-app-region:drag;user-select:none}
+.tl{display:flex;gap:8px;-webkit-app-region:no-drag}
+.tl span{width:12px;height:12px;border-radius:50%;display:block}
+.tl .c{background:#ff5f57}.tl .m{background:#febc2e}.tl .r{background:#28c840}
+.tb-title{font-weight:600;font-size:13px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.tb-title .logo{width:16px;height:16px}
+.tb-tabs{display:flex;gap:2px;margin-left:8px;-webkit-app-region:no-drag}
+.tb-tabs button{padding:4px 12px;border-radius:6px;font-size:12.5px;color:var(--ink-2);
+  transition:all .12s;font-weight:500}
+.tb-tabs button:hover{background:var(--bg-hover);color:var(--ink)}
+.tb-tabs button.on{background:var(--accent);color:var(--accent-ink)}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:8px;-webkit-app-region:no-drag}
+.tb-scan{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.tb-scan .dot{width:7px;height:7px;border-radius:50%;background:var(--safe);
+  box-shadow:0 0 0 3px var(--green-soft)}
+.icon-btn{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;
+  justify-content:center;color:var(--ink-2);transition:all .12s}
+.icon-btn:hover{background:var(--bg-hover);color:var(--ink)}
+.icon-btn svg{width:15px;height:15px}
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+.body{display:flex;flex:1;overflow:hidden}
+
+.sidebar{width:208px;flex:0 0 208px;background:var(--bg-paper);
+  border-right:1px solid var(--hairline);display:flex;flex-direction:column;
+  padding:12px 10px;overflow-y:auto}
+
+.sb-section{margin-bottom:16px}
+.sb-label{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--ink-3);padding:0 8px 6px;display:block}
+
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav button{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;
+  font-size:12.5px;font-weight:500;color:var(--ink-2);transition:all .1s;text-align:left;
+  width:100%}
+.nav button:hover{background:var(--bg-hover);color:var(--ink)}
+.nav button.on{background:var(--accent);color:var(--accent-ink);font-weight:500}
+.nav button.on .badge{background:rgba(255,255,255,.22);color:var(--accent-ink)}
+.nav button svg{width:15px;height:15px;flex:0 0 15px;opacity:.85}
+.nav .badge{margin-left:auto;font-size:10.5px;font-weight:600;padding:1px 7px;
+  border-radius:10px;background:var(--bg-active);color:var(--ink-2);
+  font-variant-numeric:tabular-nums}
+
+/* agent list in sidebar */
+.agent-list{display:flex;flex-direction:column;gap:2px}
+.agent-item{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:7px;
+  cursor:pointer;transition:all .1s;width:100%;text-align:left}
+.agent-item:hover{background:var(--bg-hover)}
+.agent-item.on{background:var(--accent-soft)}
+.agent-item.on .agent-name{color:var(--accent);font-weight:600}
+.agent-avatar{width:22px;height:22px;border-radius:6px;flex:0 0 22px;display:flex;
+  align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff}
+.agent-name{font-size:12.5px;font-weight:500;flex:1;color:var(--ink)}
+.agent-size{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.agent-running{width:7px;height:7px;border-radius:50%;background:var(--safe);
+  box-shadow:0 0 0 2px var(--green-soft);flex:0 0 7px}
+
+/* sidebar footer */
+.sb-footer{margin-top:auto;padding-top:12px;border-top:1px solid var(--hairline)}
+.health-mini{padding:10px;border-radius:var(--r-md);background:var(--bg-raised);
+  border:1px solid var(--hairline)}
+.health-mini .lbl{font-size:10.5px;color:var(--ink-3);text-transform:uppercase;
+  letter-spacing:.05em;font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between}
+.health-mini .val{font-size:22px;font-weight:700;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums}
+.health-bar{height:5px;border-radius:3px;background:var(--bg-active);overflow:hidden;margin-top:8px}
+.health-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--safe),#5cbf85);
+  border-radius:3px;transition:width .5s}
+
+/* ============================================================
+   MAIN
+   ============================================================ */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-app)}
+
+/* hero strip */
+.hero{padding:20px 24px 18px;border-bottom:1px solid var(--hairline);
+  background:var(--bg-paper);flex:0 0 auto}
+.hero-top{display:flex;align-items:flex-start;gap:24px;margin-bottom:16px}
+.hero-title{flex:1}
+.hero-title h1{font-size:20px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px}
+.hero-title p{font-size:12.5px;color:var(--ink-2)}
+.hero-actions{display:flex;gap:8px;align-items:center}
+
+/* KPI cards */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{background:var(--bg-raised);border:1px solid var(--hairline);border-radius:var(--r-md);
+  padding:12px 14px;box-shadow:var(--shadow-1);transition:all .15s;cursor:default}
+.kpi:hover{box-shadow:var(--shadow-2);transform:translateY(-1px)}
+.kpi .k-lbl{font-size:11px;color:var(--ink-3);font-weight:500;margin-bottom:5px;
+  display:flex;align-items:center;gap:5px}
+.kpi .k-val{font-size:23px;font-weight:700;letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi .k-sub{font-size:11px;color:var(--ink-3);margin-top:3px}
+.kpi .k-delta{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .up{color:var(--regret)} .kpi .down{color:var(--safe)}
+
+/* content area */
+.content{flex:1;overflow-y:auto;padding:18px 24px 24px}
+
+/* ---------- agent cards grid ---------- */
+.agents-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;
+  margin-bottom:22px}
+.acard{background:var(--bg-raised);border:1px solid var(--hairline);border-radius:var(--r-lg);
+  padding:14px;box-shadow:var(--shadow-1);transition:all .15s;cursor:pointer;position:relative;overflow:hidden}
+.acard:hover{box-shadow:var(--shadow-2);transform:translateY(-1px);border-color:var(--hairline-strong)}
+.acard.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow-2)}
+.acard::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;
+  background:var(--ac,var(--accent))}
+.acard-head{display:flex;align-items:center;gap:10px;margin-bottom:11px;margin-top:2px}
+.acard-avatar{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;
+  justify-content:center;font-size:15px;font-weight:700;color:#fff;flex:0 0 34px}
+.acard-title{flex:1;min-width:0}
+.acard-title .n{font-size:14px;font-weight:650;letter-spacing:-.01em;display:flex;
+  align-items:center;gap:6px}
+.acard-title .s{font-size:11px;color:var(--ink-3);margin-top:1px}
+.acard-size{text-align:right}
+.acard-size .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.acard-size .u{font-size:10.5px;color:var(--ink-3);margin-top:1px}
+
+/* mini stacked bar per agent */
+.acard-bar{height:6px;border-radius:3px;background:var(--bg-active);overflow:hidden;
+  display:flex;margin-bottom:9px}
+.acard-bar i{height:100%}
+.acard-bar .s-safe{background:var(--safe)}
+.acard-bar .s-conf{background:var(--confirm)}
+.acard-bar .s-reg{background:var(--regret)}
+.acard-bar .s-sens{background:var(--sens)}
+.acard-bar .s-prot{background:var(--prot)}
+
+.acard-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;color:var(--ink-3)}
+.acard-legend span{display:flex;align-items:center;gap:4px}
+.acard-legend b{width:7px;height:7px;border-radius:2px;display:inline-block;font-weight:400}
+.acard-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;
+  padding-top:9px;border-top:1px solid var(--hairline)}
+.acard-foot .cnt{font-size:11px;color:var(--ink-3)}
+.acard-foot .cnt b{color:var(--ink);font-weight:600}
+.chip-run{font-size:10px;font-weight:600;padding:2px 7px;border-radius:5px;
+  background:var(--green-soft);color:var(--safe);display:inline-flex;align-items:center;gap:4px}
+.chip-run i{width:5px;height:5px;border-radius:50%;background:var(--safe);display:inline-block}
+.chip-orphan{font-size:10px;font-weight:600;padding:2px 7px;border-radius:5px;
+  background:var(--amber-soft);color:var(--regret)}
+
+/* ---------- details table (magpie dense table) ---------- */
+.panel{background:var(--bg-raised);border:1px solid var(--hairline);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-1);overflow:hidden;margin-bottom:18px}
+.panel-head{display:flex;align-items:center;gap:12px;padding:11px 14px;
+  border-bottom:1px solid var(--hairline);background:var(--bg-paper)}
+.panel-head h2{font-size:13.5px;font-weight:650;letter-spacing:-.01em}
+.panel-head .sub{font-size:11.5px;color:var(--ink-3)}
+.panel-head .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+
+/* filter chips */
+.filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fchip{font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:6px;
+  border:1px solid var(--hairline-strong);color:var(--ink-2);background:var(--bg-raised);
+  transition:all .1s;display:flex;align-items:center;gap:5px}
+.fchip:hover{border-color:var(--ink-3);color:var(--ink)}
+.fchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.fchip .dot{width:7px;height:7px;border-radius:50%}
+.fsep{width:1px;height:16px;background:var(--hairline-strong);margin:0 2px}
+
+/* the table */
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;font-size:10.5px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--ink-3);padding:8px 12px;border-bottom:1px solid var(--hairline);
+  background:var(--bg-paper);position:sticky;top:0;z-index:2;white-space:nowrap}
+.tbl td{padding:9px 12px;border-bottom:1px solid var(--hairline);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:var(--bg-hover)}
+.tbl tr.dis td{opacity:.5}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12px}
+.tbl .path{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);word-break:break-all}
+.tbl .path b{color:var(--ink);font-weight:600}
+
+/* checkbox */
+.cb{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--hairline-strong);
+  background:var(--bg-raised);cursor:pointer;display:flex;align-items:center;
+  justify-content:center;transition:all .1s;flex:0 0 15px}
+.cb:hover{border-color:var(--accent)}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb.lock{background:var(--bg-active);border-color:var(--hairline-strong);cursor:not-allowed}
+.cb svg{width:9px;height:9px;stroke:#fff;stroke-width:3;fill:none;opacity:0}
+.cb.on svg,.cb.lock svg{opacity:1}
+.cb.lock svg{stroke:var(--ink-4)}
+
+/* risk badge */
+.risk{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
+  padding:2px 8px;border-radius:5px;white-space:nowrap}
+.risk i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.r-safe{background:var(--green-soft);color:var(--safe)}
+.r-sens{background:var(--red-soft);color:var(--sens)}
+.r-reg{background:var(--amber-soft);color:var(--regret)}
+.r-conf{background:var(--accent-soft);color:var(--confirm)}
+.r-prot{background:rgba(154,160,166,.14);color:var(--prot)}
+.r-unk{background:rgba(176,180,186,.14);color:var(--unknown)}
+
+/* kind tag */
+.kind{font-size:10.5px;font-weight:600;color:var(--ink-2);padding:2px 7px;
+  border-radius:5px;background:var(--bg-active);white-space:nowrap}
+
+/* agent tag */
+.atag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--ink)}
+.atag i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+/* age + reuse */
+.age{font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.reuse{font-size:11px;color:var(--ink-3);white-space:nowrap}
+.reuse b{color:var(--regret);font-weight:600}
+
+/* ---------- bottom action bar (fixed) ---------- */
+.actionbar{flex:0 0 auto;border-top:1px solid var(--hairline-strong);
+  background:var(--bg-paper);padding:11px 24px;display:flex;align-items:center;gap:16px;
+  box-shadow:0 -2px 12px rgba(0,0,0,.04)}
+.ab-info{display:flex;align-items:baseline;gap:8px}
+.ab-info .lbl{font-size:12px;color:var(--ink-3)}
+.ab-info .val{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ab-info .cnt{font-size:12px;color:var(--ink-2)}
+.ab-breakdown{display:flex;gap:12px;font-size:11.5px;color:var(--ink-2)}
+.ab-breakdown span{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.ab-breakdown b{width:7px;height:7px;border-radius:50%;display:inline-block;font-weight:400}
+
+.btn{padding:7px 14px;border-radius:7px;font-size:12.5px;font-weight:600;
+  transition:all .12s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn svg{width:14px;height:14px}
+.btn-primary{background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-1)}
+.btn-primary:hover{filter:brightness(1.08);box-shadow:var(--shadow-2)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;filter:none;box-shadow:none}
+.btn-ghost{border:1px solid var(--hairline-strong);color:var(--ink-2);background:var(--bg-raised)}
+.btn-ghost:hover{border-color:var(--ink-3);color:var(--ink)}
+.btn-danger{background:var(--sens);color:#fff}
+.btn-sm{padding:5px 10px;font-size:11.5px}
+.ab-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* trash notice */
+.trash-note{font-size:11px;color:var(--ink-3);display:flex;align-items:center;gap:5px}
+.trash-note svg{width:13px;height:13px;color:var(--safe)}
+
+/* ============================================================
+   PAGE: Advisor (suggestions)
+   ============================================================ */
+.adv-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-bottom:18px}
+.adv-main{background:var(--bg-raised);border:1px solid var(--hairline);border-radius:var(--r-lg);
+  padding:18px;box-shadow:var(--shadow-1)}
+.adv-main h3{font-size:14px;font-weight:650;margin-bottom:4px;letter-spacing:-.01em}
+.adv-main .desc{font-size:12px;color:var(--ink-2);margin-bottom:16px}
+.adv-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--hairline)}
+.adv-row:last-child{border-bottom:none}
+.adv-ico{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;
+  justify-content:center;flex:0 0 32px}
+.adv-ico svg{width:16px;height:16px}
+.adv-txt{flex:1;min-width:0}
+.adv-txt .t{font-size:12.5px;font-weight:600;margin-bottom:2px}
+.adv-txt .d{font-size:11.5px;color:var(--ink-3);line-height:1.4}
+.adv-val{text-align:right;flex:0 0 auto}
+.adv-val .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.adv-val .u{font-size:10.5px;color:var(--ink-3)}
+
+/* history */
+.hist-row{display:flex;align-items:center;gap:12px;padding:10px 14px;
+  border-bottom:1px solid var(--hairline)}
+.hist-row:last-child{border-bottom:none}
+.hist-date{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;flex:0 0 130px}
+.hist-desc{flex:1;font-size:12.5px}
+.hist-desc .agents{color:var(--ink-3);font-size:11px;margin-top:2px}
+.hist-size{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.hist-undo{font-size:11.5px;color:var(--accent);font-weight:600;padding:4px 9px;
+  border-radius:6px;transition:all .1s}
+.hist-undo:hover{background:var(--accent-soft)}
+.hist-undo.expired{color:var(--ink-4);cursor:default}
+.hist-undo.expired:hover{background:none}
+
+/* treemap */
+.treemap{display:flex;flex-wrap:wrap;gap:4px;padding:14px;height:280px;
+  background:var(--bg-app);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.tm-node{border-radius:6px;padding:8px;display:flex;flex-direction:column;
+  justify-content:space-between;overflow:hidden;cursor:pointer;transition:all .12s;
+  border:1px solid rgba(0,0,0,.06);position:relative}
+.tm-node:hover{transform:scale(1.02);z-index:3;box-shadow:var(--shadow-2)}
+.tm-node .tm-n{font-size:11.5px;font-weight:650;color:#fff;line-height:1.2;
+  text-shadow:0 1px 2px rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-node .tm-v{font-size:12px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.tm-node .tm-p{font-size:9.5px;color:rgba(255,255,255,.8)}
+
+/* empty state */
+.empty{text-align:center;padding:48px 24px;color:var(--ink-3)}
+.empty svg{width:40px;height:40px;color:var(--ink-4);margin-bottom:12px}
+.empty .t{font-size:14px;font-weight:600;color:var(--ink-2);margin-bottom:4px}
+.empty .d{font-size:12px}
+
+/* confirm modal */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;
+  align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(3px);display:none}
+.overlay.show{display:flex}
+.modal{width:560px;max-height:80vh;background:var(--bg-paper);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-3);border:1px solid var(--hairline);display:flex;flex-direction:column;overflow:hidden}
+.modal-head{padding:16px 18px;border-bottom:1px solid var(--hairline)}
+.modal-head h3{font-size:15px;font-weight:650;letter-spacing:-.01em;margin-bottom:3px}
+.modal-head p{font-size:12px;color:var(--ink-2)}
+.modal-body{flex:1;overflow-y:auto;padding:14px 18px}
+.modal-body .grp{margin-bottom:14px}
+.modal-body .grp-t{font-size:11px;font-weight:650;text-transform:uppercase;
+  letter-spacing:.05em;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.modal-body ul{list-style:none}
+.modal-body li{font-family:var(--mono);font-size:11px;color:var(--ink-2);padding:3px 0;
+  word-break:break-all;display:flex;gap:8px}
+.modal-body li .n{color:var(--ink-4);flex:0 0 18px;text-align:right}
+.modal-foot{padding:13px 18px;border-top:1px solid var(--hairline);
+  background:var(--bg-raised);display:flex;align-items:center;gap:10px}
+.modal-foot .note{font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;flex:1}
+.modal-foot .note svg{width:14px;height:14px;color:var(--safe)}
+
+/* toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--ink);color:var(--bg-paper);padding:10px 18px;border-radius:8px;
+  font-size:12.5px;font-weight:500;box-shadow:var(--shadow-3);opacity:0;transition:all .25s;
+  pointer-events:none;z-index:200;display:flex;align-items:center;gap:8px}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast svg{width:15px;height:15px;color:var(--safe)}
+
+/* utility */
+.mono{font-family:var(--mono)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ TITLEBAR ============ -->
+  <div class="titlebar">
+    <div class="tl"><span class="c"></span><span class="m"></span><span class="r"></span></div>
+    <div class="tb-title">
+      <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        <path d="M8.5 11h5M11 8.5v5" opacity=".5"/>
+      </svg>
+      SenseScrub
+    </div>
+    <div class="tb-tabs">
+      <button class="on" data-page="overview">总览</button>
+      <button data-page="agents">Agent</button>
+      <button data-page="details">缓存明细</button>
+      <button data-page="advisor">清理建议</button>
+      <button data-page="history">历史</button>
+    </div>
+    <div class="tb-right">
+      <div class="tb-scan"><span class="dot"></span>已扫描 · 2 分钟前</div>
+      <button class="icon-btn" id="themeBtn" title="切换主题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+        </svg>
+      </button>
+      <button class="icon-btn" title="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="body">
+    <!-- ============ SIDEBAR ============ -->
+    <aside class="sidebar">
+      <div class="sb-section">
+        <span class="sb-label">导航</span>
+        <nav class="nav">
+          <button class="on" data-page="overview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            总览
+          </button>
+          <button data-page="agents">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M12 7V4M8 4h8"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
+            Agent <span class="badge">6</span>
+          </button>
+          <button data-page="details">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+            缓存明细
+          </button>
+          <button data-page="advisor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+            清理建议 <span class="badge">9</span>
+          </button>
+          <button data-page="history">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            历史
+          </button>
+        </nav>
+      </div>
+
+      <div class="sb-section">
+        <span class="sb-label">已识别 Agent</span>
+        <div class="agent-list" id="agentList"></div>
+      </div>
+
+      <div class="sb-footer">
+        <div class="health-mini">
+          <div class="lbl"><span>生命体健康</span><span style="color:var(--safe)">洁净</span></div>
+          <div class="val" id="healthVal">72%</div>
+          <div class="health-bar"><i style="width:72%"></i></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+      <!-- PAGE: OVERVIEW -->
+      <div data-panel="overview">
+        <div class="hero">
+          <div class="hero-top">
+            <div class="hero-title">
+              <h1>可擦洗的磁盘生命体</h1>
+              <p>6 个 AI agent 的缓存正随时间累积 · 悬停扇区查看细节，点击下钻</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-ghost" onclick="showToast('正在重新扫描…')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+                重新扫描
+              </button>
+              <button class="btn btn-primary" onclick="go('advisor')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                查看建议
+              </button>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="kpi">
+              <div class="k-lbl">总累积 Build-up</div>
+              <div class="k-val">2.48 GB</div>
+              <div class="k-sub"><span class="k-delta up">↑ 较上周 +412 MB</span></div>
+            </div>
+            <div class="kpi">
+              <div class="k-lbl"><b style="width:7px;height:7px;border-radius:50%;background:var(--safe);display:inline-block"></b>可安全回收</div>
+              <div class="k-val" style="color:var(--safe)">1.86 GB</div>
+              <div class="k-sub">🟢 安全分级 · 一键可清</div>
+            </div>
+            <div class="kpi">
+              <div class="k-lbl">需谨慎处理</div>
+              <div class="k-val" style="color:var(--regret)">618 MB</div>
+              <div class="k-sub">🔴敏感 + 🟡可再生 · 建议归档</div>
+            </div>
+            <div class="kpi">
+              <div class="k-lbl">累积最快</div>
+              <div class="k-val" style="font-size:15px;display:flex;align-items:center;gap:7px;margin-top:3px">
+                <span class="agent-avatar" style="width:22px;height:22px;font-size:10px;background:#d97757">Cd</span>
+                Codex
+              </div>
+              <div class="k-sub">185 MB · computer-use 占 65 MB</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="content">
+          <!-- treemap -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2>磁盘占用分布</h2>
+              <span class="sub">方块越大占用越多 · 颜色按 agent · 点击放大单个工具</span>
+              <div class="right filters">
+                <button class="fchip on">按 agent</button>
+                <button class="fchip">按类型</button>
+                <button class="fchip">按风险</button>
+                <span class="fsep"></span>
+                <button class="fchip on">总占用</button>
+                <button class="fchip">可清理</button>
+              </div>
+            </div>
+            <div class="treemap" id="treemap"></div>
+          </div>
+
+          <!-- agent cards -->
+          <div class="agents-grid" id="agentCards"></div>
+        </div>
+      </div>
+
+      <!-- PAGE: AGENTS -->
+      <div data-panel="agents" class="hide">
+        <div class="hero">
+          <div class="hero-top">
+            <div class="hero-title">
+              <h1>按 Agent 清理</h1>
+              <p>选中左侧 agent，右侧列出它的可清理组件 · 运行中的 agent 已锁定</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-ghost">全部</button>
+              <button class="btn btn-ghost">已安装</button>
+              <button class="btn btn-ghost">孤儿（已卸载）</button>
+            </div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="agents-grid" id="agentCards2"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2><span id="selAgentName">Codex</span> 的组件明细</h2>
+              <span class="sub">⚠️ Codex 正在运行 · 仅 computer-use 临时目录可清，其余锁定为只读</span>
+              <div class="right"><button class="btn btn-ghost btn-sm">仅清理 🟢 项</button></div>
+            </div>
+            <table class="tbl">
+              <thead><tr>
+                <th style="width:34px"></th><th>类型</th><th>路径</th>
+                <th class="num">体积</th><th class="num">文件数</th><th>安全分级</th><th>复用度</th>
+              </tr></thead>
+              <tbody id="agentCompBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGE: DETAILS -->
+      <div data-panel="details" class="hide">
+        <div class="hero">
+          <div class="hero-top">
+            <div class="hero-title">
+              <h1>缓存明细</h1>
+              <p>按安全分级默认勾选 · ⛔ 保护项已锁死 · 调整保留期滑块实时重算可省体积</p>
+            </div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="filters">
+                <button class="fchip on">Agent 全部</button>
+                <button class="fchip">Claude</button>
+                <button class="fchip">Codex</button>
+                <button class="fchip">Cursor</button>
+                <span class="fsep"></span>
+                <button class="fchip on"><i class="dot" style="background:var(--safe)"></i>🟢安全</button>
+                <button class="fchip"><i class="dot" style="background:var(--confirm)"></i>🟠待确认</button>
+                <button class="fchip"><i class="dot" style="background:var(--regret)"></i>🟡可再生</button>
+                <button class="fchip"><i class="dot" style="background:var(--sens)"></i>🔴敏感</button>
+                <span class="fsep"></span>
+                <button class="fchip">保留期 30 天 ▾</button>
+              </div>
+              <div class="right">
+                <span class="sub">已选 <b style="color:var(--ink)">1.24 GB</b> · 12 项</span>
+              </div>
+            </div>
+            <table class="tbl">
+              <thead><tr>
+                <th style="width:34px"><div class="cb on" id="cbAll"><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></th>
+                <th>Agent</th><th>类型</th><th>路径</th>
+                <th class="num">体积</th><th class="num">文件数</th><th>安全分级</th><th>年龄</th><th>标记</th>
+              </tr></thead>
+              <tbody id="detailBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGE: ADVISOR -->
+      <div data-panel="advisor" class="hide">
+        <div class="hero">
+          <div class="hero-top">
+            <div class="hero-title">
+              <h1>智能清理建议</h1>
+              <p>基于五级安全分级，逐项给出后果与推荐动作 · 预计可回收 1.86 GB</p>
+            </div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="adv-grid">
+            <div class="adv-main">
+              <h3>🟢 预计可回收 1.86 GB</h3>
+              <div class="desc">纯缓存与可再生数据，删除后会自动重建或重新下载，风险极低</div>
+              <div id="advSafe"></div>
+            </div>
+            <div class="adv-main">
+              <h3>🟡 建议归档 618 MB</h3>
+              <div class="desc">会话历史与可重下数据 · 先备份再删，或按时间只清 30 天前</div>
+              <div id="advCautious"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>⛔ 保护不碰 0 MB</h2>
+              <span class="sub">凭证 / 配置 / skill 本体 / 模型权重 — 任何策略下都不可清理</span>
+            </div>
+            <table class="tbl">
+              <thead><tr><th>路径</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr class="dis"><td class="path"><b>~/.claude/.credentials.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 凭证</span></td></tr>
+                <tr class="dis"><td class="path"><b>~/.claude/settings.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 配置</span></td></tr>
+                <tr class="dis"><td class="path"><b>~/.claude/skills/</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ skill 本体</span></td></tr>
+                <tr class="dis"><td class="path"><b>~/.codex/auth.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 凭证</span></td></tr>
+                <tr class="dis"><td class="path"><b>~/.cache/huggingface/hub/*.safetensors</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 模型权重</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGE: HISTORY -->
+      <div data-panel="history" class="hide">
+        <div class="hero">
+          <div class="hero-top">
+            <div class="hero-title">
+              <h1>清理历史</h1>
+              <p>所有清理默认移入废纸篓，可在可撤销窗口内一键还原</p>
+            </div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="panel">
+            <div class="panel-head"><h2>最近清理</h2><span class="sub">共 12 次清理 · 累计回收 18.4 GB</span></div>
+            <div id="histBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- action bar -->
+      <div class="actionbar" id="actionbar">
+        <div class="ab-info">
+          <span class="lbl">已选</span>
+          <span class="val" id="abVal">1.24 GB</span>
+          <span class="cnt" id="abCnt">12 项</span>
+        </div>
+        <div class="ab-breakdown">
+          <span><b style="background:var(--safe)"></b>🟢 <span id="abSafe">4 项</span></span>
+          <span><b style="background:var(--regret)"></b>🟡建议归档 <span id="abReg">3 项</span></span>
+          <span><b style="background:var(--prot)"></b>⛔保护 <span id="abProt">2 项</span></span>
+        </div>
+        <div class="ab-right">
+          <span class="trash-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+            默认移入废纸篓 · 可随时还原
+          </span>
+          <button class="btn btn-ghost" onclick="clearSel()">取消全选</button>
+          <button class="btn btn-primary" id="cleanBtn" onclick="openConfirm()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+            清理所选
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- confirm modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>确认清理</h3>
+      <p>以下缓存将移入废纸篓。审查路径后确认执行。</p>
+    </div>
+    <div class="modal-body">
+      <div class="grp">
+        <div class="grp-t" style="color:var(--safe)">🟢 安全 · 直接进废纸篓 · 4 项</div>
+        <ul>
+          <li><span class="n">1</span>~/.codex/computer-use/</li>
+          <li><span class="n">2</span>~/.npm/_npx/  <span style="color:var(--ink-4)">（MCP npx 临时包）</span></li>
+          <li><span class="n">3</span>~/.cache/uv/</li>
+          <li><span class="n">4</span>~/.cursor/computer-use-sidecar/</li>
+        </ul>
+      </div>
+      <div class="grp">
+        <div class="grp-t" style="color:var(--sens)">🔴 敏感 · 建议先归档 · 3 项</div>
+        <ul>
+          <li><span class="n">1</span>~/.claude/projects/ &lt;30天前的会话&gt;</li>
+          <li><span class="n">2</span>~/.codex/sessions/</li>
+          <li><span class="n">3</span>~/.cursor/projects/</li>
+        </ul>
+      </div>
+      <div class="grp">
+        <div class="grp-t" style="color:var(--prot)">⛔ 保护 · 不清理 · 2 项</div>
+        <ul>
+          <li><span class="n">—</span>~/.claude/.credentials.json <span style="color:var(--prot)">（已锁死）</span></li>
+          <li><span class="n">—</span>~/.claude/settings.json <span style="color:var(--prot)">（已锁死）</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        可撤销 · 废纸篓保留 30 天
+      </span>
+      <button class="btn btn-ghost" onclick="closeConfirm()">取消</button>
+      <button class="btn btn-danger" onclick="doClean()">确认清理 1.24 GB</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m5 13 4 4L19 7"/></svg>
+  <span id="toastMsg">已移入废纸篓</span>
+</div>
+
+<script>
+/* ============================================================
+   DATA — realistic per real disk sample
+   ============================================================ */
+const AGENTS = [
+  {id:'claude', name:'Claude Code', short:'Cd', color:'#d97757', home:'~/.claude',
+   running:true, total:'192M', reclaim:'12M',
+   parts:[{s:'safe',v:22},{s:'conf',v:8},{s:'reg',v:15},{s:'sens',v:55},{s:'prot',v:0}]},
+  {id:'codex', name:'Codex', short:'Cx', color:'#10a37f', home:'~/.codex',
+   running:true, total:'185M', reclaim:'65M',
+   parts:[{s:'safe',v:70},{s:'conf',v:5},{s:'reg',v:10},{s:'sens',v:13},{s:'prot',v:2}]},
+  {id:'cursor', name:'Cursor', short:'Cu', color:'#4b8bbe', home:'~/.cursor',
+   running:false, total:'9.6M', reclaim:'6.3M',
+   parts:[{s:'safe',v:65},{s:'conf',v:10},{s:'reg',v:15},{s:'sens',v:10},{s:'prot',v:0}]},
+  {id:'gemini', name:'Gemini CLI', short:'Ge', color:'#4285f4', home:'~/.gemini',
+   running:false, total:'42M', reclaim:'28M',
+   parts:[{s:'safe',v:80},{s:'conf',v:5},{s:'reg',v:10},{s:'sens',v:5},{s:'prot',v:0}]},
+  {id:'copilot', name:'GitHub Copilot', short:'Co', color:'#8957e5', home:'~/.copilot',
+   running:false, total:'496K', reclaim:'180K',
+   parts:[{s:'safe',v:60},{s:'conf',v:20},{s:'reg',v:15},{s:'sens',v:5},{s:'prot',v:0}]},
+  {id:'opencode', name:'OpenCode', short:'Oc', color:'#e8954a', home:'~/.config/opencode',
+   running:false, orphan:true, total:'128M', reclaim:'96M',
+   parts:[{s:'safe',v:75},{s:'conf',v:5},{s:'reg',v:12},{s:'sens',v:8},{s:'prot',v:0}]},
+];
+
+const RISK = {
+  safe:  {cls:'r-safe', label:'🟢 安全',   dot:'var(--safe)'},
+  conf:  {cls:'r-conf', label:'🟠 待确认', dot:'var(--confirm)'},
+  reg:   {cls:'r-reg',  label:'🟡 可再生', dot:'var(--regret)'},
+  sens:  {cls:'r-sens', label:'🔴 敏感',   dot:'var(--sens)'},
+  prot:  {cls:'r-prot', label:'⛔ 保护',   dot:'var(--prot)'},
+  unk:   {cls:'r-unk',  label:'⚪ 未识别', dot:'var(--unknown)'},
+};
+
+const DETAILS = [
+  {agent:'codex', acolor:'#10a37f', kind:'computer-use', klabel:'tmp', path:'~/.codex/<b>computer-use</b>/', size:'65 MB', files:174, risk:'safe', age:'3 天前', reuse:'独占', sel:true},
+  {agent:'codex', acolor:'#10a37f', kind:'plugins', klabel:'插件', path:'~/.codex/<b>plugins</b>/', size:'18 MB', files:417, risk:'conf', age:'1 天前', reuse:'独占', sel:false},
+  {agent:'cursor', acolor:'#4b8bbe', kind:'computer-use', klabel:'tmp', path:'~/.cursor/<b>computer-use-sidecar</b>/', size:'6.3 MB', files:7, risk:'safe', age:'7 天前', reuse:'独占', sel:true},
+  {agent:'gemini', acolor:'#4285f4', kind:'cache', klabel:'缓存', path:'~/.gemini/<b>cache</b>/', size:'28 MB', files:210, risk:'safe', age:'14 天前', reuse:'独占', sel:true},
+  {agent:'claude', acolor:'#d97757', kind:'projects', klabel:'会话', path:'~/.claude/<b>projects</b>/ &lt;30天前&gt;', size:'96 MB', files:14, risk:'sens', age:'30 天前', reuse:'独占', sel:false},
+  {agent:'codex', acolor:'#10a37f', kind:'sessions', klabel:'会话', path:'~/.codex/<b>sessions</b>/', size:'2.0 MB', files:1, risk:'sens', age:'1 天前', reuse:'独占', sel:false},
+  {agent:'opencode', acolor:'#e8954a', kind:'whole', klabel:'孤儿', path:'~/.config/<b>opencode</b>/', size:'128 MB', files:1204, risk:'safe', age:'90 天+', reuse:'<b>已卸载</b>', sel:true},
+  {agent:'claude', acolor:'#d97757', kind:'mcp-cache', klabel:'MCP', path:'~/.npm/<b>_npx</b>/', size:'412 MB', files:8921, risk:'safe', age:'7 天前', reuse:'<b>共用 3 agent</b>', sel:true},
+  {agent:'claude', acolor:'#d97757', kind:'shell-snap', klabel:'tmp', path:'~/.claude/<b>shell-snapshots</b>/', size:'12 KB', files:1, risk:'safe', age:'1 天前', reuse:'独占', sel:true},
+  {agent:'cursor', acolor:'#4b8bbe', kind:'projects', klabel:'会话', path:'~/.cursor/<b>projects</b>/', size:'1.3 MB', files:262, risk:'sens', age:'7 天前', reuse:'独占', sel:false},
+  {agent:'claude', acolor:'#d97757', kind:'cache', klabel:'缓存', path:'~/.claude/<b>cache</b>/', size:'1.4 MB', files:1, risk:'safe', age:'1 天前', reuse:'独占', sel:true},
+  {agent:'gemini', acolor:'#4285f4', kind:'skills', klabel:'skill', path:'~/.gemini/<b>skills</b>/ &lt;运行缓存&gt;', size:'8.2 MB', files:96, risk:'reg', age:'14 天前', reuse:'独占', sel:false},
+  {agent:'codex', acolor:'#10a37f', kind:'unknown', klabel:'未识别', path:'~/.cache/<b>codex-runtimes</b>/', size:'1.2 GB', files:340, risk:'unk', age:'30 天+', reuse:'独占', sel:false, locked:true},
+];
+
+const HIST = [
+  {date:'今天 14:20', desc:'清理 Codex / Claude 临时缓存', agents:'codex · claude · npm', size:'412 MB', undo:true},
+  {date:'昨天 09:15', desc:'按 agent 清理 Cursor computer-use', agents:'cursor', size:'6.1 MB', undo:true},
+  {date:'11 月 27 日', desc:'清理旧版本 Electron updater 残留', agents:'系统 · Kiro · Orca', size:'2.9 GB', undo:true},
+  {date:'11 月 25 日', desc:'归档并清理 30 天前 Claude 会话', agents:'claude', size:'88 MB', undo:false},
+  {date:'11 月 22 日', desc:'清理 Gemini CLI 缓存 + skill 运行缓存', agents:'gemini', size:'34 MB', undo:false},
+];
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function agentAvatar(a, size){
+  return `<div class="agent-avatar" style="background:${a.color};${size?`width:${size}px;height:${size}px;font-size:${size/2}px`:''}">${a.short}</div>`;
+}
+
+function renderAgentList(){
+  document.getElementById('agentList').innerHTML = AGENTS.map(a=>`
+    <button class="agent-item ${a.running?'':''}" onclick="go('agents')">
+      ${agentAvatar(a)}
+      <span class="agent-name">${a.name}</span>
+      ${a.running?'<span class="agent-running"></span>':''}
+      <span class="agent-size">${a.total}</span>
+    </button>`).join('');
+}
+
+function agentCard(a, sel){
+  return `<div class="acard ${sel?'sel':''}" style="--ac:${a.color}">
+    <div class="acard-head">
+      ${agentAvatar(a,34)}
+      <div class="acard-title">
+        <div class="n">${a.name} ${a.running?'<span class="chip-run"><i></i>运行中</span>':''} ${a.orphan?'<span class="chip-orphan">孤儿</span>':''}</div>
+        <div class="s mono">${a.home}</div>
+      </div>
+      <div class="acard-size"><div class="v">${a.total}</div><div class="u">可回收 ${a.reclaim}</div></div>
+    </div>
+    <div class="acard-bar">${a.parts.map(p=>`<i class="s-${p.s}" style="width:${p.v}%"></i>`).join('')}</div>
+    <div class="acard-legend">
+      <span><b style="background:var(--safe)"></b>安全</span>
+      <span><b style="background:var(--confirm)"></b>待确认</span>
+      <span><b style="background:var(--regret)"></b>可再生</span>
+      <span><b style="background:var(--sens)"></b>敏感</span>
+      <span><b style="background:var(--prot)"></b>保护</span>
+    </div>
+    <div class="acard-foot">
+      <span class="cnt"><b>6</b> 组件 · <b>1,204</b> 文件</span>
+      <button class="btn btn-ghost btn-sm">查看明细</button>
+    </div>
+  </div>`;
+}
+document.getElementById('agentCards').innerHTML = AGENTS.map((a,i)=>agentCard(a,i===1)).join('');
+document.getElementById('agentCards2').innerHTML = AGENTS.map((a,i)=>agentCard(a,i===1)).join('');
+
+/* agent component table (locked while running) */
+document.getElementById('agentCompBody').innerHTML = [
+  {kind:'computer-use', klabel:'tmp', path:'~/.codex/<b>computer-use</b>/', size:'65 MB', files:174, risk:'safe', reuse:'独占', lock:false},
+  {kind:'plugins', klabel:'插件', path:'~/.codex/<b>plugins</b>/', size:'18 MB', files:417, risk:'conf', reuse:'独占', lock:true},
+  {kind:'sessions', klabel:'会话', path:'~/.codex/<b>sessions</b>/', size:'2.0 MB', files:1, risk:'sens', reuse:'独占', lock:true},
+  {kind:'skills', klabel:'skill', path:'~/.codex/<b>skills</b>/', size:'424 KB', files:53, risk:'prot', reuse:'本体', lock:true},
+  {kind:'sqlite', klabel:'会话', path:'~/.codex/<b>thread_history_*.sqlite</b>', size:'~数 GB', files:1, risk:'sens', reuse:'<b>仅原生 codex delete</b>', lock:true},
+].map(r=>{
+  const R=RISK[r.risk];
+  return `<tr class="${r.lock?'dis':''}">
+    <td><div class="cb ${r.lock?'lock':(r.risk==='safe'?'on':'')}"><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></td>
+    <td><span class="kind">${r.klabel}</span></td>
+    <td class="path">${r.path}</td>
+    <td class="num">${r.size}</td><td class="num">${r.files}</td>
+    <td><span class="risk ${R.cls}"><i style="background:${R.dot}"></i>${R.label}</span></td>
+    <td class="reuse">${r.reuse}</td>
+  </tr>`;
+}).join('');
+
+/* details table */
+document.getElementById('detailBody').innerHTML = DETAILS.map(d=>{
+  const R=RISK[d.risk];
+  const locked = d.locked || d.risk==='unk';
+  const cbCls = locked?'lock':(d.sel?'on':'');
+  return `<tr class="${locked?'dis':''}">
+    <td><div class="cb ${cbCls}"><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></td>
+    <td><span class="atag"><i style="background:${d.acolor}"></i>${d.agent}</span></td>
+    <td><span class="kind">${d.klabel}</span></td>
+    <td class="path">${d.path}</td>
+    <td class="num">${d.size}</td><td class="num">${d.files}</td>
+    <td><span class="risk ${R.cls}"><i style="background:${R.dot}"></i>${R.label}</span></td>
+    <td class="age">${d.age}</td>
+    <td class="reuse">${d.reuse}</td>
+  </tr>`;
+}).join('');
+
+/* advisor lists */
+const ADV_SAFE = [
+  {t:'Codex computer-use 临时目录', d:'运行截图与操作缓存，删除后自动重建', v:'65 MB'},
+  {t:'npm _npx MCP 临时包', d:'3 个 agent 共用的 npx 缓存，下次启动重新下载', v:'412 MB'},
+  {t:'OpenCode 孤儿目录', d:'agent 已卸载，残留缓存可整目录回收', v:'128 MB'},
+  {t:'uv / pip 包缓存', d:'Python MCP server 启动缓存，可再生', v:'96 MB'},
+];
+const ADV_CAUT = [
+  {t:'Claude 30 天前会话记录', d:'删除后无法找回，建议先归档', v:'96 MB'},
+  {t:'Codex / Cursor 会话', d:'保留最近 7 天，旧的按月归档', v:'3.3 MB'},
+  {t:'Gemini skill 运行缓存', d:'可再生，但需重新索引', v:'8.2 MB'},
+];
+function advRow(x, tone){
+  const bg = tone==='safe'?'var(--green-soft)':'var(--amber-soft)';
+  const fg = tone==='safe'?'var(--safe)':'var(--regret)';
+  return `<div class="adv-row">
+    <div class="adv-ico" style="background:${bg};color:${fg}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+    </div>
+    <div class="adv-txt"><div class="t">${x.t}</div><div class="d">${x.d}</div></div>
+    <div class="adv-val"><div class="v">${x.v}</div><div class="u">可回收</div></div>
+  </div>`;
+}
+document.getElementById('advSafe').innerHTML = ADV_SAFE.map(x=>advRow(x,'safe')).join('');
+document.getElementById('advCautious').innerHTML = ADV_CAUT.map(x=>advRow(x,'reg')).join('');
+
+/* history */
+document.getElementById('histBody').innerHTML = HIST.map(h=>`
+  <div class="hist-row">
+    <span class="hist-date">${h.date}</span>
+    <div class="hist-desc">${h.desc}<div class="agents">${h.agents}</div></div>
+    <span class="hist-size">${h.size}</span>
+    <button class="hist-undo ${h.undo?'':'expired'}" ${h.undo?`onclick="showToast('已从废纸篓还原 ${h.size}')"`:'disabled'}>${h.undo?'撤销':'已过期'}</button>
+  </div>`).join('');
+
+/* treemap */
+const TM = [
+  {n:'npm _npx (MCP)', v:'412 MB', w:22, c:'#3aa76d'},
+  {n:'codex-runtimes ⚪', v:'1.2 GB', w:30, c:'#b0b4ba'},
+  {n:'Codex computer-use', v:'65 MB', w:8, c:'#10a37f'},
+  {n:'OpenCode 孤儿', v:'128 MB', w:12, c:'#e8954a'},
+  {n:'Claude projects 🔴', v:'96 MB', w:10, c:'#e5484d'},
+  {n:'uv/pip 缓存', v:'96 MB', w:9, c:'#3aa76d'},
+  {n:'Gemini cache', v:'28 MB', w:5, c:'#4285f4'},
+  {n:'Cursor', v:'7.6 MB', w:4, c:'#4b8bbe'},
+];
+document.getElementById('treemap').innerHTML = TM.map(t=>
+  `<div class="tm-node" style="flex:0 0 ${t.w}%;height:${Math.max(48, t.w*3.4)}px;background:${t.c}" title="${t.n} · ${t.v}">
+     <div class="tm-n">${t.n}</div><div class="tm-v">${t.v}</div>
+   </div>`).join('');
+
+/* ============================================================
+   INTERACTION
+   ============================================================ */
+function go(page){
+  document.querySelectorAll('.tb-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.page===page));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===page));
+  document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('hide',p.dataset.panel!==page));
+  document.getElementById('actionbar').classList.toggle('hide',
+    !(page==='details'||page==='agents'));
+}
+document.querySelectorAll('.tb-tabs button,.nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
+
+function clearSel(){showToast('已取消全选')}
+function openConfirm(){document.getElementById('overlay').classList.add('show')}
+function closeConfirm(){document.getElementById('overlay').classList.remove('show')}
+function doClean(){closeConfirm();showToast('已移入废纸篓 · 回收 1.24 GB');}
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  document.getElementById('toastMsg').textContent=msg;
+  t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600);
+}
+
+/* theme */
+document.getElementById('themeBtn').onclick=()=>{
+  const cur=document.documentElement.dataset.theme;
+  document.documentElement.dataset.theme = cur==='light'?'dark':'light';
+};
+
+/* close overlay on backdrop click */
+document.getElementById('overlay').onclick=(e)=>{
+  if(e.target.id==='overlay') closeConfirm();
+};
+</script>
+</body>
+</html>

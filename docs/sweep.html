@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sweep — AI Agent Cache Cleaner</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --desk-a:#2a2724;--desk-b:#191816;
+    --win:#161513;--bar:#1c1b18;--panel:#201f1c;--panel-2:#26251f;
+    --line:rgba(255,255,255,.055);--line-2:rgba(255,255,255,.11);
+    --ink:#f3f0e9;--ink-2:#a7a299;--ink-3:#726e66;--ink-4:#4c4a44;
+    --green:#3fae74;--amber:#e0983f;--red:#de5450;--blue:#5a9ed6;--purple:#9a86d8;--gray:#6f6c66;--sweep:#38b3c9;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB",sans-serif;
+  }
+  html,body{height:100%;font-family:var(--sans);-webkit-font-smoothing:antialiased;color:var(--ink);
+    background:radial-gradient(1100px 700px at 18% 8%,var(--desk-a),transparent 62%),
+               linear-gradient(155deg,#211f1c,#151412 60%,#121110);
+    display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .window{width:1200px;height:760px;background:var(--win);border-radius:13px;
+    box-shadow:0 50px 110px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.09),inset 0 .5px 0 rgba(255,255,255,.04);
+    overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .bar{height:46px;flex:0 0 46px;display:flex;align-items:center;padding:0 15px;background:var(--bar);border-bottom:1px solid var(--line);position:relative;z-index:20}
+  .traffic{display:flex;gap:8px}
+  .tl{width:12px;height:12px;border-radius:50%;background:#3a3833;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.4);transition:background .15s}
+  .window:hover .tl.red{background:#ff5f57}.window:hover .tl.yellow{background:#febc2e}.window:hover .tl.green{background:#28c840}
+  .bar-title{position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:var(--ink-2);pointer-events:none}
+  .bar-right{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.2px}
+  .body{flex:1;display:flex;min-height:0}
+  .rail{width:64px;flex:0 0 64px;border-right:1px solid var(--line);padding:14px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .rail-glyph{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#f0d9a8,#d8b26a);margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 .5px 0 rgba(255,255,255,.4)}
+  .rail-glyph svg{width:20px;height:20px;stroke:#3a2f18;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .rail-btn{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink-3);transition:all .16s}
+  .rail-btn:hover{color:var(--ink-2);background:rgba(255,255,255,.04)}
+  .rail-btn.active{color:var(--amber);background:rgba(224,152,63,.1)}
+  .rail-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .rail-sp{flex:1}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 22px;border-bottom:1px solid var(--line)}
+  .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;gap:1px}
+  .seg button{font-family:var(--sans);font-size:13px;font-weight:500;border:none;background:transparent;color:var(--ink-2);padding:6px 15px;border-radius:8px;cursor:pointer;transition:all .16s}
+  .seg button:hover{color:var(--ink)}
+  .seg button.on{background:var(--panel-2);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.35),inset 0 .5px 0 rgba(255,255,255,.05)}
+  .topbar .right{margin-left:auto}
+  .views{flex:1;position:relative;overflow:hidden}
+  .view{position:absolute;inset:0;overflow-y:auto;padding:20px 26px 40px;opacity:0;pointer-events:none;transform:translateY(5px);transition:opacity .24s,transform .24s}
+  .view.active{opacity:1;pointer-events:auto;transform:none}
+  .view::-webkit-scrollbar{width:10px}
+  .view::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:10px;border:3px solid var(--win)}
+  .ml{font-family:var(--mono);font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .btn{font-family:var(--sans);font-size:13px;font-weight:600;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);padding:8px 16px;border-radius:9px;cursor:pointer;transition:all .16s;display:inline-flex;align-items:center;gap:7px}
+  .btn:hover{background:var(--panel-2);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+  .btn.primary{background:var(--ink);color:#161513;border-color:transparent}
+  .btn.primary:hover{background:#fff}
+  .btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .btn.sm{font-size:12px;padding:6px 12px}
+
+  /* ===== DISPATCH ===== */
+  #view-dispatch{padding:0;overflow:hidden}
+  .dp-wrap{position:absolute;inset:0;padding:14px 22px 0;display:flex;flex-direction:column}
+  .dp-head{display:flex;align-items:center;gap:14px;padding-bottom:6px}
+  .dp-head .ml{flex:1}
+  .dp-zone-tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-4);cursor:default}
+  .dp-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+  .dp-row{position:relative;z-index:2;flex:1;display:grid;grid-template-columns:200px 1fr 200px;align-items:center;margin-top:2px}
+  .core{position:relative;width:150px;height:150px;margin:0 auto;display:flex;align-items:center;justify-content:center}
+  .core-wave{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(56,179,201,.35);animation:ripple 3s cubic-bezier(0,.2,.8,1) infinite}
+  .core-wave.d{animation-delay:1.5s}
+  @keyframes ripple{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+  .core-disc{position:absolute;inset:20px;border-radius:50%;border:1px dashed rgba(56,179,201,.3);animation:spin 26s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .core-body{position:relative;width:78px;height:78px;border-radius:50%;background:linear-gradient(150deg,#1d3a40,#122529);border:1px solid rgba(56,179,201,.45);box-shadow:0 0 30px rgba(56,179,201,.28),inset 0 0 18px rgba(56,179,201,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .core-body svg{width:24px;height:24px;stroke:#5fd6ea;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .core-body b{font-family:var(--mono);font-size:8.5px;letter-spacing:1.1px;color:#5fd6ea}
+  .core-cap{text-align:center;margin-top:10px}
+  .core-cap .pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.4px;padding:5px 11px;border-radius:20px;background:rgba(56,179,201,.08);border:1px solid rgba(56,179,201,.25);color:#5fd6ea}
+  .core-cap .dot{width:6px;height:6px;border-radius:50%;background:var(--sweep);box-shadow:0 0 8px var(--sweep);animation:pulse 1.6s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  .agents{display:flex;flex-direction:column;gap:8px;padding:0 6px}
+  .anode{position:relative;display:flex;align-items:center;gap:11px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--line);transition:all .2s;cursor:default}
+  .anode.on{border-color:var(--ac);background:rgba(255,255,255,.05)}
+  .anode svg.ring{width:36px;height:36px;flex:0 0 36px;transform:rotate(-90deg)}
+  .anode .rbg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:3}
+  .anode .rfg{fill:none;stroke:var(--ac);stroke-width:3;stroke-linecap:round;stroke-dasharray:88;stroke-dashoffset:88}
+  .anode .rglyph{position:absolute;left:12px;top:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center}
+  .anode .rglyph i{width:8px;height:8px;border-radius:2px;background:var(--ac)}
+  .anode .sw{position:absolute;left:14px;top:10px;width:32px;height:32px;border-radius:50%;background:conic-gradient(from 0deg,var(--ac),transparent 45%);animation:spin 2.6s linear infinite;opacity:0;transition:opacity .3s}
+  .anode.on .sw{opacity:.5}
+  .anode .meta{flex:1;min-width:0}
+  .anode .nm{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .anode .nm span{font-family:var(--mono);font-size:9px;letter-spacing:.4px;text-transform:uppercase;color:var(--ac);opacity:.85}
+  .anode .pth{font-family:var(--mono);font-size:10px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .anode .val{text-align:right}
+  .anode .sz{font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:-.3px;color:var(--ink);opacity:.25;transition:opacity .3s}
+  .anode.done .sz{opacity:1}
+  .anode .fs{font-family:var(--mono);font-size:9px;color:var(--ink-4);letter-spacing:.3px;margin-top:2px}
+  .anode.done .fs{color:var(--ink-3)}
+  .coll{width:150px;margin:0 auto}
+  .coll-disc{width:150px;height:150px;position:relative;display:flex;align-items:center;justify-content:center}
+  .vd1{position:absolute;inset:0;border-radius:50%;border:1px dashed rgba(224,152,63,.4);animation:spin 18s linear infinite;transition:border-color .6s}
+  .vd2{position:absolute;inset:16px;border-radius:50%;border:1px dashed rgba(154,134,216,.35);animation:spin 9s linear infinite reverse;transition:border-color .6s}
+  .coll-ball{position:relative;width:96px;height:96px;border-radius:50%;padding:2px;background:linear-gradient(150deg,#e0983f,#9a86d8);box-shadow:0 0 34px rgba(224,152,63,.35);display:flex;align-items:center;justify-content:center;transition:all .7s}
+  .coll-ball>div{width:100%;height:100%;border-radius:50%;background:#14130f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+  .coll-ball .v{font-family:var(--mono);font-size:23px;font-weight:600;letter-spacing:-1px;color:var(--ink)}
+  .coll-ball .u{font-family:var(--mono);font-size:8.5px;letter-spacing:1px;color:var(--ink-3)}
+  .coll.pure .coll-ball{background:linear-gradient(150deg,#3fae74,#38b3c9);box-shadow:0 0 34px rgba(63,174,116,.4)}
+  .coll.pure .coll-ball .u{color:var(--green)}
+  .coll.pure .vd1{border-color:rgba(63,174,116,.45)}.coll.pure .vd2{border-color:rgba(56,179,201,.35)}
+  .coll-cap{text-align:center;margin-top:10px}
+  .coll-cap .pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.4px;padding:5px 11px;border-radius:20px;background:rgba(224,152,63,.08);border:1px solid rgba(224,152,63,.25);color:var(--amber);transition:all .5s}
+  .coll.pure .coll-cap .pill{background:rgba(63,174,116,.1);border-color:rgba(63,174,116,.3);color:var(--green)}
+  .so,.si{fill:none;opacity:0}
+  .so{stroke-width:2;stroke-dasharray:5 9}
+  .si{stroke-width:2.2;stroke-dasharray:4 8}
+  .dp-live .so{opacity:.7;animation:dout 1.1s linear infinite}
+  .dp-live .si{opacity:.85;animation:din .85s linear infinite}
+  @keyframes dout{from{stroke-dashoffset:56}to{stroke-dashoffset:0}}
+  @keyframes din{from{stroke-dashoffset:0}to{stroke-dashoffset:48}}
+  .orb{opacity:0}
+
+  /* ===== OVERVIEW ===== */
+  .hero{display:flex;align-items:center;gap:26px;padding:2px 0 18px}
+  .ring{width:88px;height:88px;flex:0 0 88px;position:relative}
+  .ring svg{width:88px;height:88px;transform:rotate(-90deg)}
+  .ring-bg{fill:none;stroke:rgba(255,255,255,.07);stroke-width:7}
+  .ring-fg{fill:none;stroke:var(--amber);stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset 1.2s cubic-bezier(.3,1,.4,1),stroke .6s}
+  .ring-n{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:30px;font-weight:600;letter-spacing:-1px}
+  .hero-txt h1{font-size:22px;font-weight:700;letter-spacing:-.4px;line-height:1.15}
+  .hero-txt h1 em{font-style:normal;color:var(--amber)}
+  .hero-txt p{font-size:12.5px;color:var(--ink-2);margin-top:5px;line-height:1.5}
+  .hero-sys{margin-left:auto;text-align:right;font-family:var(--mono);font-size:11px;color:var(--ink-3);line-height:1.7;letter-spacing:.2px}
+  .strata{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px 14px;margin-bottom:14px}
+  .strata-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .strata-legend{display:flex;gap:14px;font-family:var(--mono);font-size:10px;color:var(--ink-3);letter-spacing:.4px}
+  .strata-legend span{display:flex;align-items:center;gap:5px}
+  .strata-legend i{width:8px;height:8px;border-radius:2px}
+  #strataBar{position:relative;height:46px;border-radius:8px;overflow:hidden;cursor:crosshair;background:#191816;border:1px solid var(--line);display:flex}
+  .strata-seg{height:100%;position:relative;transition:filter .18s;border-right:1px solid rgba(0,0,0,.35)}
+  .strata-seg:last-child{border-right:none}
+  .strata-seg .layer{position:absolute;inset:0}
+  .strata-seg .clean{position:absolute;inset:0;background:repeating-linear-gradient(-45deg,rgba(255,255,255,.025) 0 6px,transparent 6px 12px)}
+  .strata-seg.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+  .strata-brush{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);border-radius:2px;box-shadow:0 0 10px rgba(243,240,233,.6);pointer-events:none;opacity:0;transition:opacity .15s}
+  .strata-scale{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--ink-4);margin-top:6px;letter-spacing:.3px}
+  .strata-tip{margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--ink-2);min-height:16px;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .strata-tip b{color:var(--ink);font-weight:600}
+  .strata-tip .sw{width:9px;height:9px;border-radius:2px}
+  .agent-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+  .acard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:relative;transition:border-color .18s,transform .18s;cursor:pointer}
+  .acard:hover{border-color:var(--line-2);transform:translateY(-1px)}
+  .acard-top{display:flex;align-items:center;gap:7px}
+  .acard-glyph{width:8px;height:8px;border-radius:2px;flex:0 0 8px}
+  .acard-name{font-size:12.5px;font-weight:600}
+  .acard-risk{margin-left:auto;font-family:var(--mono);font-size:9.5px;padding:2px 7px;border-radius:20px}
+  .acard-size{font-family:var(--mono);font-size:26px;font-weight:600;letter-spacing:-1px;margin-top:9px;font-variant-numeric:tabular-nums}
+  .acard-size span{font-size:13px;color:var(--ink-3);margin-left:2px;letter-spacing:0}
+  .spark{width:100%;height:34px;margin-top:8px;display:block}
+  .acard-foot{font-family:var(--mono);font-size:10px;color:var(--ink-3);margin-top:6px;letter-spacing:.3px;display:flex;justify-content:space-between}
+  .acard-foot .up{color:var(--amber)}
+  .gradebar{display:flex;gap:2px;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+  .gradebar i{display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:9.5px;letter-spacing:.4px;transition:filter .15s;cursor:default}
+  .gradebar i:hover{filter:brightness(1.3)}
+  .foot-actions{display:flex;align-items:center;gap:10px;margin-top:18px}
+
+  /* ===== DETAILS ===== */
+  .filters{display:flex;gap:12px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+  .flt{font-family:var(--mono);font-size:10px;letter-spacing:.7px;color:var(--ink-3);text-transform:uppercase}
+  .filters .spacer{flex:1}
+  .filters .sum{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);letter-spacing:.2px}
+  .filters .sum b{color:var(--ink);font-weight:600}
+  .table{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .thead,.trow{display:grid;grid-template-columns:34px minmax(0,1fr) 84px 66px 132px 118px 30px;gap:12px;align-items:center;padding:0 16px}
+  .thead{height:36px;font-family:var(--mono);font-size:9.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  .trow{height:46px;border-bottom:1px solid var(--line);transition:background .14s;cursor:pointer}
+  .trow:last-child{border-bottom:none}
+  .trow:hover{background:rgba(255,255,255,.02)}
+  .trow.agent-row{background:rgba(255,255,255,.03)}
+  .trow.agent-row .pname{font-weight:700;font-size:13px}
+  .trow.sub{padding-left:34px;background:rgba(0,0,0,.12)}
+  .trow.sub .pname{font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+  .cb{width:17px;height:17px;border-radius:5px;border:1.5px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;flex:0 0 17px}
+  .cb.on{background:var(--green);border-color:var(--green)}
+  .cb.on svg{width:11px;height:11px;stroke:#161513;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .cb.lock{background:transparent;border-color:rgba(255,255,255,.12);cursor:not-allowed}
+  .cb.lock svg{width:10px;height:10px;stroke:var(--ink-4);stroke-width:1.7;fill:none}
+  .pname{font-size:12.5px;display:flex;align-items:center;gap:9px;min-width:0}
+  .pname code{font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+  .caret{width:12px;height:12px;flex:0 0 12px;transition:transform .2s;stroke:var(--ink-3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .trow.open .caret{transform:rotate(90deg)}
+  .sz{font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .cnt{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .grade{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.3px;padding:3px 9px;border-radius:20px;white-space:nowrap}
+  .grade i{width:6px;height:6px;border-radius:50%}
+  .tag{display:inline-flex;font-family:var(--mono);font-size:9.5px;letter-spacing:.3px;padding:3px 8px;border-radius:5px;background:rgba(255,255,255,.05);color:var(--ink-2);border:1px solid var(--line);white-space:nowrap}
+  .locknote{font-size:12px;color:var(--ink-4);text-align:center}
+
+  /* ===== ADVICE ===== */
+  .adv-sum{display:flex;gap:26px;padding:2px 0 18px;font-family:var(--mono);font-size:11.5px;color:var(--ink-2);letter-spacing:.2px}
+  .adv-sum b{font-size:16px;font-weight:600;margin-right:5px;letter-spacing:-.3px}
+  .adv-list{display:flex;flex-direction:column;gap:10px}
+  .adv{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;align-items:flex-start;gap:14px;transition:border-color .18s,transform .18s;animation:rise .4s ease both}
+  .adv:hover{border-color:var(--line-2);transform:translateX(2px)}
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .adv-rail{width:3px;align-self:stretch;border-radius:3px;flex:0 0 3px}
+  .adv-body{flex:1;min-width:0}
+  .adv-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:9px}
+  .adv-title .sz2{font-family:var(--mono);font-size:15px;font-weight:600;letter-spacing:-.3px;margin-left:auto}
+  .adv-desc{font-size:12.5px;color:var(--ink-2);line-height:1.55;margin-top:5px}
+  .adv-foot{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .adv-path{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ro{font-family:var(--mono);font-size:9.5px;color:var(--amber);background:rgba(224,152,63,.1);padding:3px 8px;border-radius:5px;letter-spacing:.3px}
+
+  /* ===== SETTINGS ===== */
+  .set{max-width:640px}
+  .sgroup{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden}
+  .sgroup h3{font-family:var(--mono);font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--ink-3);padding:13px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  .srow{display:flex;align-items:center;gap:14px;padding:13px 18px;border-bottom:1px solid var(--line)}
+  .srow:last-child{border-bottom:none}
+  .stext{flex:1}
+  .stext b{font-size:13px;font-weight:500;display:block}
+  .stext span{font-size:11.5px;color:var(--ink-3);display:block;margin-top:3px;line-height:1.45}
+  .toggle{width:40px;height:24px;border-radius:14px;background:rgba(255,255,255,.13);position:relative;cursor:pointer;transition:background .2s;flex:0 0 40px;border:none}
+  .toggle::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#d8d4cb;transition:transform .22s cubic-bezier(.34,1.4,.64,1)}
+  .toggle.on{background:var(--green)}
+  .toggle.on::after{transform:translateX(16px);background:#fff}
+  .excl{padding:8px 18px 12px}
+  .excl-i{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11.5px;color:var(--ink-2);padding:7px 0;border-bottom:1px dashed var(--line)}
+  .excl-i:last-child{border-bottom:none}
+  .excl-i .x{margin-left:auto;color:var(--ink-4);cursor:pointer}
+  .excl-i .x:hover{color:var(--red)}
+  .addex{display:flex;gap:8px;margin:10px 18px 14px}
+  .addex input{flex:1;font-family:var(--mono);font-size:11.5px;padding:7px 10px;border:1px solid var(--line-2);border-radius:8px;outline:none;background:var(--win);color:var(--ink)}
+  .addex input:focus{border-color:var(--amber)}
+
+  /* ===== MODALS ===== */
+  .ov{position:absolute;inset:0;z-index:100;background:rgba(10,9,8,.55);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .22s}
+  .ov.show{opacity:1;pointer-events:auto}
+  .modal{width:520px;max-width:90%;background:var(--win);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 40px 90px rgba(0,0,0,.6);overflow:hidden;transform:scale(.95) translateY(10px);transition:transform .26s cubic-bezier(.2,1.1,.4,1)}
+  .ov.show .modal{transform:none}
+  .mhead{padding:20px 22px 14px;display:flex;align-items:center;gap:13px;border-bottom:1px solid var(--line)}
+  .mhead .mi{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 34px}
+  .mhead h2{font-size:16px;font-weight:700}
+  .mhead p{font-size:12px;color:var(--ink-2);margin-top:2px}
+  .mbody{padding:16px 22px;max-height:340px;overflow-y:auto}
+  .mfoot{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;background:rgba(255,255,255,.015)}
+  .di{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;margin-bottom:7px;border:1px solid var(--line);background:var(--panel)}
+  .di.sens{border-color:rgba(222,84,80,.35);background:rgba(222,84,80,.05)}
+  .di-p{flex:1;min-width:0;font-family:var(--mono);font-size:11px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .di-c{font-size:11px;color:var(--red);margin-top:3px;font-weight:500}
+  .di-s{font-family:var(--mono);font-size:12px;font-weight:600;flex:0 0 auto}
+  .cksum{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);background:rgba(224,152,63,.08);border:1px solid rgba(224,152,63,.2);border-radius:9px;padding:11px 13px;margin-bottom:12px;line-height:1.55;letter-spacing:.2px}
+  .cksum b{color:var(--amber);font-weight:600}
+  .ck{display:flex;align-items:center;gap:9px;margin-top:4px;font-size:12.5px;color:var(--ink-2);cursor:pointer;user-select:none}
+  .ck .cb{margin:0}
+  .scrub-stage{padding:30px 0 10px;text-align:center}
+  #sc{width:220px;height:220px;display:block;margin:0 auto}
+  .scrub-s{font-size:13px;font-weight:600;color:var(--ink);margin-top:14px}
+  .scrub-f{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin-top:5px;height:14px}
+  .result{text-align:center;padding:6px 0 14px}
+  .result .big{font-family:var(--mono);font-size:42px;font-weight:600;letter-spacing:-1.5px;color:var(--green);font-variant-numeric:tabular-nums}
+  .result .cap{font-size:12.5px;color:var(--ink-2);margin-top:4px}
+  .health{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--green);background:rgba(63,174,116,.1);padding:5px 12px;border-radius:20px;margin-top:12px}
+  .resgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .resrow{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+  .resrow i{width:8px;height:8px;border-radius:2px}
+  .resrow b{font-family:var(--mono);font-size:12.5px;margin-left:auto;font-variant-numeric:tabular-nums}
+  .toast{position:absolute;bottom:22px;left:50%;transform:translate(-50%,20px);background:#2a2823;color:var(--ink);font-size:12.5px;font-weight:500;padding:10px 16px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:300;opacity:0;transition:all .28s;pointer-events:none;border:1px solid var(--line-2)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="bar">
+    <div class="traffic"><div class="tl red"></div><div class="tl yellow"></div><div class="tl green"></div></div>
+    <div class="bar-title">Sweep</div>
+    <div class="bar-right">M4 Pro · 24.0 GB · macOS 26.5.1</div>
+  </div>
+  <div class="body">
+    <nav class="rail">
+      <div class="rail-glyph"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 20V10l6-5 6 5v10M10 20v-6h4v6"/></svg></div>
+      <div class="rail-btn active" data-view="dispatch" title="Dispatch"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="12" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M8.2 7.2l7.6 3.6M8.2 16.8l7.6-3.6"/></svg></div>
+      <div class="rail-btn" data-view="overview" title="Overview"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 12l3.5-3.5M12 3.5v2M20.5 12h-2M12 20.5v-2M3.5 12h2"/></svg></div>
+      <div class="rail-btn" data-view="details" title="Details"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+      <div class="rail-btn" data-view="advice" title="Advice"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.4 1 2.2V17h6v-1.3c0-.8.3-1.6 1-2.2A6 6 0 0 0 12 3z"/><path d="M10 20h4"/></svg></div>
+      <div class="rail-sp"></div>
+      <div class="rail-btn" data-view="settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M4.3 6.9l2.1 2.1M17.6 15l2.1 2.1M2.5 12h3M18.5 12h3M4.3 17.1l2.1-2.1M17.6 9l2.1-2.1"/></svg></div>
+    </nav>
+    <main class="main">
+      <div class="topbar">
+        <div class="seg" id="tabs">
+          <button class="on" data-view="dispatch">Dispatch</button>
+          <button data-view="overview">Overview</button>
+          <button data-view="details">Details</button>
+          <button data-view="advice">Advice</button>
+          <button data-view="settings">Settings</button>
+        </div>
+        <div class="right"><button class="btn sm" id="explain"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.6L18 9l-4.4 1.4L12 15l-1.6-4.6L6 9l4.4-1.4z"/></svg>Explain</button></div>
+      </div>
+      <div class="views">
+
+        <!-- DISPATCH -->
+        <section class="view active" id="view-dispatch">
+          <div class="dp-wrap">
+            <div class="dp-head"><div class="ml">Orchestrator · fan-out 6 probes · fan-in aggregate</div>
+              <span class="dp-zone-tag" id="dpStage">idle · core awaits dispatch</span></div>
+            <svg class="dp-svg" id="dpSvg" viewBox="0 0 1150 560" preserveAspectRatio="none"></svg>
+            <div class="dp-row">
+              <div class="core">
+                <div class="core-wave"></div><div class="core-wave d"></div><div class="core-disc"></div>
+                <div class="core-body"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M4 9h5M4 15h5M15 8.5l2.5 3.5L15 15.5"/></svg><b>SWEEP CORE</b></div>
+                <div class="core-cap"><span class="pill"><span class="dot"></span><span id="coreTxt">CORE · idle</span></span></div>
+              </div>
+              <div class="agents" id="dpAgents"></div>
+              <div class="coll" id="dpColl">
+                <div class="coll-disc"><div class="vd1"></div><div class="vd2"></div>
+                  <div class="coll-ball"><div><span class="v" id="collV">0.00</span><span class="u">GB · AGGREGATE</span></div></div></div>
+                <div class="coll-cap"><span class="pill"><span id="collTxt">aggregate · 0 probed</span></span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- OVERVIEW -->
+        <section class="view" id="view-overview">
+          <div class="hero">
+            <div class="ring"><svg viewBox="0 0 88 88"><circle class="ring-bg" cx="44" cy="44" r="37"/><circle class="ring-fg" id="ringFg" cx="44" cy="44" r="37" stroke-dasharray="232.5" stroke-dashoffset="65"/></svg><div class="ring-n" id="ringN">72</div></div>
+            <div class="hero-txt"><h1>Disk is <em>gathering dust</em></h1>
+              <p>6 个 AI agent 在本机累积了 <b class="num" style="color:var(--ink)">2.48 GB</b> 缓存与杂乱数据。<br>其中 <b class="num" style="color:var(--green)">1.31 GB</b> 可安全回收。</p></div>
+            <div class="hero-sys">M4 Pro · 24.0 GB · macOS 26.5.1<br>last sweep Jun 9 · 4 mo ago<br><span style="color:var(--ink-4)">2.48 GB / 460.4 GB disk</span></div>
+          </div>
+          <div class="strata">
+            <div class="strata-head"><div class="ml">Geological build-up · 悬停查看</div>
+              <div class="strata-legend"><span><i style="background:var(--green)"></i>clean</span><span><i style="background:var(--amber)"></i>dust</span><span><i style="background:var(--red)"></i>sensitive</span></div></div>
+            <div id="strataBar"></div><div class="strata-brush" id="brush"></div>
+            <div class="strata-scale"><span>0</span><span>0.6</span><span>1.2</span><span>1.8</span><span>2.48 GB</span></div>
+            <div class="strata-tip" id="strataTip">悬停任一地层，查看该 agent 的累积构成</div>
+          </div>
+          <div class="agent-grid" id="agentGrid"></div>
+          <div class="gradebar" id="gradeBar"></div>
+          <div class="foot-actions">
+            <button class="btn" id="toDispatch"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="12" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M8.2 7.2l7.6 3.6M8.2 16.8l7.6-3.6"/></svg>重新分发扫描</button>
+            <div class="ml" style="margin-left:8px">2.48 GB indexed · 8,060 files · via 6 probes</div>
+            <div style="flex:1"></div>
+            <button class="btn primary" id="goClean"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>开始清理</button>
+          </div>
+        </section>
+
+        <!-- DETAILS -->
+        <section class="view" id="view-details">
+          <div class="filters">
+            <span class="flt">Agent</span>
+            <div class="seg" id="fAgent"><button class="on" data-v="all">All</button><button data-v="claude">Claude</button><button data-v="chatgpt">ChatGPT</button><button data-v="cursor">Cursor</button><button data-v="copilot">Copilot</button><button data-v="codex">Codex</button><button data-v="windsurf">Windsurf</button></div>
+            <span class="flt">Grade</span>
+            <div class="seg" id="fGrade"><button class="on" data-v="all">All</button><button data-v="safe">Safe</button><button data-v="confirm">Confirm</button><button data-v="regret">Regret</button><button data-v="sens">Sensitive</button><button data-v="prot">Protected</button></div>
+            <span class="spacer"></span>
+            <span class="sum">selected <b id="selS">0 MB</b> · <b id="selC">0</b> items</span>
+          </div>
+          <div class="table"><div class="thead"><span></span><span>Path</span><span>Size</span><span>Files</span><span>Grade</span><span>Tag</span><span></span></div><div id="tbody"></div></div>
+        </section>
+
+        <!-- ADVICE -->
+        <section class="view" id="view-advice">
+          <div class="adv-sum"><span><b style="color:var(--green)">1.31 GB</b>可回收</span><span><b style="color:var(--amber)">846 MB</b>建议归档</span><span><b style="color:var(--gray)">512 MB</b>保护不碰</span></div>
+          <div class="adv-list" id="advList"></div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="view" id="view-settings">
+          <div class="set">
+            <div class="sgroup"><h3>General</h3>
+              <div class="srow"><div class="stext"><b>Retention window</b><span>超过该时长的缓存才纳入清理候选</span></div><div class="seg" id="sAge"><button data-v="7">7d</button><button data-v="30">30d</button><button class="on" data-v="90">90d</button></div></div>
+              <div class="srow"><div class="stext"><b>Deletion method</b><span>建议移入废纸篓，随时可恢复</span></div><div class="seg" id="sDel"><button class="on">Trash</button><button>Permanent</button></div></div>
+              <div class="srow"><div class="stext"><b>Probe concurrency</b><span>同时派发的 agent 进程数</span></div><div class="seg" id="sCon"><button>2</button><button>4</button><button class="on">6</button></div></div>
+            </div>
+            <div class="sgroup"><h3>Safety</h3>
+              <div class="srow"><div class="stext"><b>Read-only while agent runs</b><span>检测到进程运行，相关项锁定为只读</span></div><button class="toggle on" data-tg></button></div>
+              <div class="srow"><div class="stext"><b>Extra confirm for sensitive</b><span>🔴 敏感项始终需单独勾选确认</span></div><button class="toggle on" data-tg></button></div>
+              <div class="srow"><div class="stext"><b>Default selection policy</b><span>决定明细页各分级初始是否勾选</span></div><div class="seg" id="sPol"><button class="on">Safe only</button><button>+ Confirm</button><button>None</button></div></div>
+              <div class="srow"><div class="stext"><b>Always protect credentials</b><span>⛔ 锁死，任何策略下都不可清理</span></div><button class="toggle on" disabled style="opacity:.5;cursor:not-allowed"></button></div>
+            </div>
+            <div class="sgroup"><h3>Exclusions</h3>
+              <div class="excl" id="excl"><div class="excl-i"><span>~/.ssh</span><span class="x">×</span></div><div class="excl-i"><span>~/Library/Keychains</span><span class="x">×</span></div><div class="excl-i"><span>~/.claude/credentials*</span><span class="x">×</span></div></div>
+              <div class="addex"><input placeholder="add path glob…"><button class="btn sm">Add</button></div>
+            </div>
+            <div class="sgroup"><h3>Notifications</h3>
+              <div class="srow"><div class="stext"><b>Probe failures</b><span>某 agent 进程扫描失败时提醒</span></div><button class="toggle on" data-tg></button></div>
+              <div class="srow"><div class="stext"><b>Sweep complete</b><span>展示回收体积与健康度提升</span></div><button class="toggle on" data-tg></button></div>
+              <div class="srow"><div class="stext"><b>Weekly digest</b><span>汇总各 agent 累积趋势</span></div><button class="toggle" data-tg></button></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <div class="ov" id="ovConfirm">
+    <div class="modal">
+      <div class="mhead"><div class="mi" style="background:rgba(222,84,80,.1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#de5450" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></div>
+        <div><h2>Move to Trash?</h2><p>以下项目将移入废纸篓，可随时恢复</p></div></div>
+      <div class="mbody" id="confirmBody"></div>
+      <div class="mfoot"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cGo" disabled>Move to Trash</button></div>
+    </div>
+  </div>
+  <div class="ov" id="ovScrub">
+    <div class="modal" style="width:400px"><div class="mbody" style="max-height:none">
+      <div class="scrub-stage"><canvas id="sc"></canvas><div class="scrub-s" id="scS">Sweeping…</div><div class="scrub-f" id="scF"></div></div>
+    </div></div>
+  </div>
+  <div class="ov" id="ovResult">
+    <div class="modal">
+      <div class="mhead"><div class="mi" style="background:rgba(63,174,116,.12)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3fae74" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+        <div><h2>Sweep complete</h2><p>地层已擦净，磁盘恢复洁净</p></div></div>
+      <div class="mbody">
+        <div class="result"><div class="big" id="rGB">1.31 GB</div><div class="cap">moved to trash · <span id="rFiles">3,214</span> files</div><div class="health">↑ health 72 → <span id="rH">94</span></div></div>
+        <div class="resgrid" id="rGrid"></div>
+      </div>
+      <div class="mfoot"><button class="btn" id="rDetail">View details</button><button class="btn primary" id="rDone">Done</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const GRADES={
+  prot:{label:'Protected',short:'PROT',dot:'var(--gray)'},
+  sens:{label:'Sensitive',short:'SENS',dot:'var(--red)'},
+  regret:{label:'Regret',short:'RGRT',dot:'var(--amber)'},
+  confirm:{label:'Confirm',short:'CFRM',dot:'var(--blue)'},
+  safe:{label:'Safe',short:'SAFE',dot:'var(--green)'}};
+const TAGS={history:'session',plugin:'plugin',log:'logs',image:'gen-img',temp:'temp',cred:'credential',runtime:'runtime'};
+const AGENTS=[
+  {id:'claude',name:'Claude',color:'#d97757',path:'~/.claude',size:642,files:1840,dirt:.82,risk:'MED',trend:[8,10,12,15,18,22,26,30,34,40,46,52],rows:[
+    {path:'~/.claude/projects/<proj>/session.jsonl',size:'186 MB',mb:186,cnt:312,grade:'sens',tag:'history',checked:false,children:[{path:'session-001.jsonl',size:'42 MB',mb:42,cnt:1,grade:'sens',tag:'history'},{path:'session-002.jsonl',size:'38 MB',mb:38,cnt:1,grade:'sens',tag:'history'},{path:'summary.md',size:'106 MB',mb:106,cnt:310,grade:'sens',tag:'history'}]},
+    {path:'~/.claude/statsig/',size:'24 MB',mb:24,cnt:48,grade:'safe',tag:'temp',checked:true},
+    {path:'~/.claude/credentials.json',size:'2 KB',mb:0,cnt:1,grade:'prot',tag:'cred',locked:true}]},
+  {id:'chatgpt',name:'ChatGPT',color:'#10a37f',path:'…/com.openai',size:528,files:1120,dirt:.68,risk:'LOW',trend:[4,5,7,9,12,16,20,26,32,38,44,52],rows:[
+    {path:'…/com.openai.chat/GeneratedImages/',size:'148 MB',mb:148,cnt:96,grade:'regret',tag:'image',checked:false},
+    {path:'…/com.openai.chat/Caches/',size:'92 MB',mb:92,cnt:240,grade:'safe',tag:'temp',checked:true},
+    {path:'…/com.openai.chat/IndexedTokens',size:'8 MB',mb:8,cnt:6,grade:'sens',tag:'history',checked:false}]},
+  {id:'cursor',name:'Cursor',color:'#5a9ed6',path:'~/.cursor',size:486,files:2460,dirt:.74,risk:'MED',trend:[6,9,12,14,18,22,28,34,38,42,46,48],rows:[
+    {path:'~/.cursor/extensions/<ext>/vendor_imports',size:'96 MB',mb:96,cnt:520,grade:'confirm',tag:'runtime',checked:false,children:[{path:'node_modules/',size:'88 MB',mb:88,cnt:480,grade:'confirm',tag:'runtime'},{path:'dist/',size:'8 MB',mb:8,cnt:40,grade:'confirm',tag:'runtime'}]},
+    {path:'~/.cursor/CachedExtensions/',size:'74 MB',mb:74,cnt:180,grade:'safe',tag:'plugin',checked:true},
+    {path:'~/.cursor/logs/',size:'52 MB',mb:52,cnt:940,grade:'safe',tag:'log',checked:true}]},
+  {id:'copilot',name:'Copilot',color:'#9a86d8',path:'~/.copilot',size:312,files:640,dirt:.55,risk:'LOW',trend:[3,4,5,7,9,11,14,17,20,24,28,31],rows:[
+    {path:'~/.copilot/file-history/',size:'62 MB',mb:62,cnt:210,grade:'regret',tag:'image',checked:false},
+    {path:'~/.copilot/telemetry.log',size:'18 MB',mb:18,cnt:12,grade:'safe',tag:'log',checked:true},
+    {path:'~/.copilot/plugins/<p>/manifest',size:'1 MB',mb:1,cnt:4,grade:'prot',tag:'plugin',locked:true}]},
+  {id:'codex',name:'Codex',color:'#3fae74',path:'~/.codex',size:284,files:420,dirt:.61,risk:'HIGH',running:true,trend:[5,6,8,10,12,14,16,18,20,24,27,28],rows:[
+    {path:'~/.codex/runtime/',size:'38 MB',mb:38,cnt:64,grade:'confirm',tag:'runtime',checked:false,readonly:true},
+    {path:'~/.codex/threads/index.jsonl',size:'12 MB',mb:12,cnt:3,grade:'sens',tag:'history',checked:false},
+    {path:'~/.codex/auth.json',size:'1 KB',mb:0,cnt:1,grade:'prot',tag:'cred',locked:true}]},
+  {id:'windsurf',name:'Windsurf',color:'#e0983f',path:'~/.codeium/windsurf',size:228,files:580,dirt:.47,risk:'MED',trend:[2,3,4,6,8,10,12,15,17,19,21,23],rows:[
+    {path:'…/windsurf/prompt-history.db',size:'34 MB',mb:34,cnt:2,grade:'regret',tag:'history',checked:false},
+    {path:'…/windsurf/Caches/',size:'41 MB',mb:41,cnt:130,grade:'safe',tag:'temp',checked:true},
+    {path:'…/windsurf/skills/<s>/SKILL.md',size:'<1 MB',mb:1,cnt:8,grade:'prot',tag:'plugin',locked:true}]},
+];
+const RISK_C={LOW:'var(--green)',MED:'var(--amber)',HIGH:'var(--red)'};
+function nav(v){document.querySelectorAll('.rail-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='view-'+v));}
+document.querySelectorAll('.rail-btn,#tabs button').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.view)));
+
+/* ===== DISPATCH: core fan-out probes -> fan-in aggregate ===== */
+const dpAgents=document.getElementById('dpAgents');
+dpAgents.innerHTML=AGENTS.map((a,i)=>`<div class="anode" id="an${i}" style="--ac:${a.color}">
+  <svg class="ring" viewBox="0 0 36 36"><circle class="rbg" cx="18" cy="18" r="14"/><circle class="rfg" id="rf${i}" cx="18" cy="18" r="14"/></svg>
+  <div class="rglyph"><div class="sw"></div><i></i></div>
+  <div class="meta"><div class="nm">${a.name}<span>${a.running?'RUNNING·RO':a.risk}</span></div><div class="pth">${a.path}</div></div>
+  <div class="val"><div class="sz" id="av${i}">—</div><div class="fs" id="af${i}">probe idle</div></div></div>`).join('');
+const dpSvg=document.getElementById('dpSvg');
+let sh='';
+AGENTS.forEach((a,i)=>{const y=42+i*92;
+  sh+=`<defs><linearGradient id="go${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38b3c9" stop-opacity=".85"/><stop offset="1" stop-color="${a.color}" stop-opacity=".2"/></linearGradient><linearGradient id="gi${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${a.color}" stop-opacity=".2"/><stop offset="1" stop-color="#e0983f" stop-opacity=".85"/></linearGradient></defs>`;
+  sh+=`<path d="M120 280 C 240 280, 250 ${y}, 372 ${y}" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="1.5"/>`;
+  sh+=`<path class="so" d="M120 280 C 240 280, 250 ${y}, 372 ${y}" stroke="url(#go${i})"/>`;
+  sh+=`<path d="M762 ${y} C 880 ${y}, 900 280, 1000 280" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="1.5"/>`;
+  sh+=`<path class="si" id="si${i}" d="M762 ${y} C 880 ${y}, 900 280, 1000 280" stroke="url(#gi${i})"/>`;
+  sh+=`<circle class="orb" id="ob${i}" r="3.4" fill="${a.color}"><animateMotion id="om${i}" dur="${(1.5+i*.14).toFixed(2)}s" begin="indefinite" path="M762 ${y} C 880 ${y}, 900 280, 1000 280"/></circle>`;});
+dpSvg.innerHTML=sh;
+const TOTAL=AGENTS.reduce((s,a)=>s+a.size,0);
+let dispatched=false;
+function setStage(t){document.getElementById('dpStage').textContent=t;}
+function dispatch(){
+  if(dispatched)return;dispatched=true;
+  document.getElementById('view-dispatch').classList.add('dp-live');
+  document.getElementById('coreTxt').textContent='CORE · fan-out 6';
+  setStage('dispatching · core spawning 6 probes');
+  let done=0;
+  AGENTS.forEach((a,i)=>{
+    const delay=800+i*380;
+    setTimeout(()=>{
+      document.getElementById('an'+i).classList.add('on');
+      const rf=document.getElementById('rf'+i);let p=0;
+      const iv=setInterval(()=>{p+=6+Math.random()*9;if(p>=100){p=100;clearInterval(iv);
+        const n=document.getElementById('an'+i);n.classList.remove('on');n.classList.add('done');
+        document.getElementById('av'+i).textContent=a.size;document.getElementById('af'+i).textContent=a.files+' files';
+        const si=document.getElementById('si'+i);si.style.opacity=.85;
+        const ob=document.getElementById('ob'+i);ob.style.opacity=1;try{document.getElementById('om'+i).beginElement();}catch(e){}
+        done++;document.getElementById('collTxt').textContent=`aggregate · ${done} probed`;
+        const v=document.getElementById('collV');v.textContent=((AGENTS.slice(0,done).reduce((s,x)=>s+x.size,0))/1024).toFixed(2);
+        if(done===AGENTS.length){setStage('fan-in sealed · 2.48 GB indexed');document.getElementById('dpColl').classList.add('pure');document.getElementById('coreTxt').textContent='CORE · done';}}
+        rf.style.strokeDashoffset=88-(88*p/100);},55+Math.random()*45);
+      let c=0;const tv=setInterval(()=>{c+=Math.ceil(a.size/16);if(c>=a.size){c=a.size;clearInterval(tv);}document.getElementById('av'+i).textContent=c;},38);
+    },delay);});
+}
+setTimeout(()=>{if(document.getElementById('view-dispatch').classList.contains('active'))dispatch();},400);
+document.querySelectorAll('[data-view="dispatch"]').forEach(b=>b.addEventListener('click',()=>{if(!dispatched)setTimeout(dispatch,300);}));
+
+/* ===== OVERVIEW ===== */
+const sb=document.getElementById('strataBar');
+AGENTS.forEach(a=>{const d=document.createElement('div');d.className='strata-seg';d.style.width=(a.size/TOTAL*100)+'%';
+  d.innerHTML=`<div class="layer" style="background:linear-gradient(180deg,${a.color},${a.color}bb);opacity:${.35+a.dirt*.55}"></div><div class="clean"></div>`;sb.appendChild(d);});
+const brush=document.getElementById('brush');
+sb.addEventListener('mousemove',e=>{const r=sb.getBoundingClientRect();const x=e.clientX-r.left;brush.style.opacity=1;brush.style.left=x+'px';
+  let acc=0,found=-1;AGENTS.forEach((a,i)=>{acc+=a.size/TOTAL*r.width;if(x<=acc&&found<0)found=i;});
+  [...sb.children].forEach((c,i)=>c.classList.toggle('sel',i===found));const a=AGENTS[found];
+  if(a)document.getElementById('strataTip').innerHTML=`<span class="sw" style="background:${a.color}"></span><b>${a.name}</b> · ${a.size} MB · ${Math.round(a.dirt*100)}% dust · ${a.files} files · <span style="color:${RISK_C[a.risk]}">risk ${a.risk}</span>${a.running?' · <span style="color:var(--amber)">running · read-only</span>':''}`;});
+sb.addEventListener('mouseleave',()=>{brush.style.opacity=0;[...sb.children].forEach(c=>c.classList.remove('sel'));document.getElementById('strataTip').textContent='悬停任一地层，查看该 agent 的累积构成';});
+const ag=document.getElementById('agentGrid');
+ag.innerHTML=AGENTS.map(a=>{const mx=Math.max(...a.trend);const pts=a.trend.map((v,j)=>`${j*(100/(a.trend.length-1))},${32-v/mx*28}`).join(' ');
+  return `<div class="acard"><div class="acard-top"><span class="acard-glyph" style="background:${a.color}"></span><span class="acard-name">${a.name}</span>
+  <span class="acard-risk" style="color:${RISK_C[a.risk]};background:${a.running?'rgba(224,152,63,.1)':RISK_C[a.risk]+'22'}">${a.running?'RUNNING':a.risk}</span></div>
+  <div class="acard-size">${a.size}<span>MB</span></div>
+  <svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${a.color}" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/><polyline points="0,34 ${pts} 100,34" fill="${a.color}" opacity=".08" stroke="none"/></svg>
+  <div class="acard-foot"><span>${a.files} files</span><span class="up">↑ ${a.trend[11]-a.trend[8]} MB/wk</span></div></div>`;}).join('');
+ag.addEventListener('click',e=>{if(e.target.closest('.acard'))nav('details');});
+const gcount={safe:0,confirm:0,regret:0,sens:0,prot:0};
+AGENTS.forEach(a=>a.rows.forEach(r=>gcount[r.grade]+=r.mb));
+document.getElementById('gradeBar').innerHTML=['safe','confirm','regret','sens','prot'].filter(k=>gcount[k]>0).map(k=>
+  `<i style="flex:${gcount[k]};background:${GRADES[k].dot}${k==='safe'?'33':k==='sens'?'33':'2e'};color:${GRADES[k].dot}">${GRADES[k].short} ${gcount[k]>=1024?(gcount[k]/1024).toFixed(1)+'G':gcount[k]+'M'}</i>`).join('');
+document.getElementById('toDispatch').addEventListener('click',()=>nav('dispatch'));
+
+/* ===== DETAILS ===== */
+const CHECK='<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>';
+const LOCK='<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const CARET='<svg class="caret" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+let flt={agent:'all',grade:'all'};
+const tb=document.getElementById('tbody');
+function gradeBadge(g){return `<span class="grade" style="color:${GRADES[g].dot};background:${GRADES[g].dot}1f"><i style="background:${GRADES[g].dot}"></i>${GRADES[g].label}</span>`;}
+function renderTree(){let h='';
+  AGENTS.forEach((a,ai)=>{if(flt.agent!=='all'&&flt.agent!==a.id)return;const rows=a.rows.filter(r=>flt.grade==='all'||r.grade===flt.grade);if(!rows.length)return;
+    h+=`<div class="trow agent-row"><span></span><div class="pname"><span style="width:8px;height:8px;border-radius:2px;background:${a.color};flex:0 0 8px"></span>${a.name} <code style="color:var(--ink-3)">${a.path}</code></div><span class="sz">${a.size} MB</span><span class="cnt">${a.files}</span><span></span><span></span><span></span></div>`;
+    rows.forEach((r,ri)=>{const lk=r.locked;
+      h+=`<div class="trow ${r.open?'open':''}" data-k="${ai}-${ri}"><span class="cb ${lk?'lock':(r.checked?'on':'')}" data-cb="${ai}-${ri}">${lk?LOCK:(r.checked?CHECK:'')}</span>
+        <div class="pname">${r.children?CARET:'<span style="width:12px;flex:0 0 12px"></span>'}<code>${r.path}</code></div><span class="sz">${r.size}</span><span class="cnt">${r.cnt}</span>${gradeBadge(r.grade)}<span><span class="tag">${TAGS[r.tag]}</span></span><span class="locknote">${r.readonly?'⌾':''}</span></div>`;
+      if(r.children&&r.open)r.children.forEach(c=>{h+=`<div class="trow sub"><span></span><div class="pname"><code>${c.path}</code></div><span class="sz">${c.size}</span><span class="cnt">${c.cnt}</span>${gradeBadge(c.grade)}<span><span class="tag">${TAGS[c.tag]}</span></span><span></span></div>`;});});});
+  tb.innerHTML=h||'<div style="padding:34px;text-align:center;color:var(--ink-3);font-size:13px">No matches</div>';updSel();}
+tb.addEventListener('click',e=>{const cb=e.target.closest('.cb');
+  if(cb&&!cb.classList.contains('lock')){const[ai,ri]=cb.dataset.cb.split('-').map(Number);const r=AGENTS[ai].rows[ri];
+    if(r.readonly){toast('Codex 正在运行，相关项只读');return;}r.checked=!r.checked;renderTree();return;}
+  const row=e.target.closest('.trow');if(row&&row.dataset.k){const[ai,ri]=row.dataset.k.split('-').map(Number);
+    if(AGENTS[ai].rows[ri].children){AGENTS[ai].rows[ri].open=!AGENTS[ai].rows[ri].open;renderTree();}}});
+function updSel(){let s=0,c=0;AGENTS.forEach(a=>a.rows.forEach(r=>{if(r.checked){s+=r.mb;c+=r.cnt;}}));
+  document.getElementById('selS').textContent=s>=1024?(s/1024).toFixed(2)+' GB':s+' MB';document.getElementById('selC').textContent=c;}
+function bindSeg(id,key){document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));flt[key]=b.dataset.v;renderTree();});}
+bindSeg('fAgent','agent');bindSeg('fGrade','grade');renderTree();
+
+/* ===== ADVICE ===== */
+const ADVICE=[
+  {g:'safe',title:'插件缓存可安全清理',sz:'228 MB',path:'~/.cursor/CachedExtensions/',d:'过期扩展的下载缓存，删后按需自动重新下载，无数据损失。',act:'清理'},
+  {g:'safe',title:'运行日志已无价值',sz:'144 MB',path:'~/.cursor/logs/ · ~/.copilot/telemetry.log',d:'90 天以上的调试日志，仅用于排障，可直接进废纸篓。',act:'清理'},
+  {g:'safe',title:'临时残留可擦除',sz:'116 MB',path:'~/.claude/statsig/ · …/Caches/',d:'特性开关与临时下载残留，随时可再生，推荐直接清理。',act:'清理'},
+  {g:'safe',title:'ChatGPT 图片缓存',sz:'92 MB',path:'…/com.openai.chat/Caches/',d:'图片渲染缓存，删除不影响原始生成记录。',act:'清理'},
+  {g:'sens',title:'会话历史建议先归档',sz:'486 MB',path:'~/.claude/projects/<proj>/session.jsonl',d:'包含完整对话与操作记录。建议先导出归档，再手动确认删除，不可一键清除。',act:'先归档'},
+  {g:'regret',title:'生成图片可再生可后悔',sz:'148 MB',path:'…/com.openai.chat/GeneratedImages/',d:'AI 生成的图片缓存，删除后无法从缓存恢复，但可重新生成。',act:'预览后清理'},
+  {g:'confirm',title:'运行时目录待确认',sz:'96 MB',path:'~/.cursor/extensions/<ext>/vendor_imports',d:'运行时导入的依赖目录，删除可能影响插件首次加载速度。',act:'查看说明'},
+  {g:'confirm',title:'检测到 Codex 进程运行',sz:'38 MB',path:'~/.codex/runtime/',d:'Codex 正在运行，相关项已置为只读。建议退出进程后再清理。',act:'',ro:true},
+  {g:'prot',title:'凭证与插件本体受保护',sz:'512 MB',path:'~/.claude/credentials.json · plugins/ · skills/',d:'凭证、插件本体与技能文件已锁死，任何策略下都不会被清理。',act:'',lock:true}];
+document.getElementById('advList').innerHTML=ADVICE.map((a,i)=>`<div class="adv" style="animation-delay:${i*45}ms"><div class="adv-rail" style="background:${GRADES[a.g].dot}"></div>
+  <div class="adv-body"><div class="adv-title">${a.title}<span class="sz2" style="color:${GRADES[a.g].dot}">${a.sz}</span></div><div class="adv-desc">${a.d}</div>
+  <div class="adv-foot"><span class="adv-path">${a.path}</span>${a.ro?'<span class="ro">read-only</span>':''}${a.lock?`<span class="grade" style="color:var(--gray);background:rgba(111,108,102,.15)"><i style="background:var(--gray)"></i>locked</span>`:''}${a.act?`<button class="btn sm ${a.g==='safe'?'primary':''}" data-a="${i}">${a.act}</button>`:''}</div></div></div>`).join('');
+document.getElementById('advList').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=ADVICE[b.dataset.a];
+  if(a.act==='先归档'){toast('已创建会话历史归档包');selectAllSafe(true);openConfirm(true);}
+  else if(a.g==='safe'){selectAllSafe();openConfirm();}
+  else toast(a.act==='查看说明'?'运行时目录：删除后插件首次加载会重新拉取依赖':'已加入清理队列，确认后生效');});
+
+/* ===== SETTINGS ===== */
+document.querySelectorAll('[data-tg]').forEach(t=>t.addEventListener('click',()=>{if(t.disabled)return;t.classList.toggle('on');}));
+['sAge','sPol','sCon'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));toast('设置已更新');}));
+document.getElementById('sDel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));if(b.textContent==='Permanent')toast('⚠ 不建议：直接删除无法从废纸篓恢复');});
+
+/* ===== CLEAN FLOW ===== */
+function selectAllSafe(arch){AGENTS.forEach(a=>a.rows.forEach(r=>{if(!r.locked&&!r.readonly)r.checked=(arch?(r.grade==='sens'||r.grade==='safe'):(r.grade==='safe'));}));renderTree();}
+function openConfirm(arch){const items=[];AGENTS.forEach(a=>a.rows.forEach(r=>{if(r.checked)items.push({path:r.path,size:r.size,mb:r.mb,grade:r.grade});}));
+  if(!items.length){toast('请先勾选要清理的项目');return;}
+  const tot=items.reduce((s,r)=>s+r.mb,0);const hasS=items.some(r=>r.grade==='sens');
+  document.getElementById('confirmBody').innerHTML=`<div class="cksum">${arch?'<b>已创建会话历史归档包</b>，归档后可安全删除原始记录。<br>':''}共 <b>${items.length}</b> 项 · <b>${tot>=1024?(tot/1024).toFixed(2)+' GB':tot+' MB'}</b>，全部移入<b>废纸篓</b>（可恢复）。</div>`+
+    items.map(r=>{const g=GRADES[r.grade];const cs={sens:'不可逆地丢失该段对话与操作记录',regret:'生成内容将从缓存移除，需重新生成',confirm:'插件首次加载会重新拉取依赖',safe:'无影响，随时可重新生成'}[r.grade];
+      return `<div class="di ${r.grade==='sens'?'sens':''}"><span class="grade" style="color:${g.dot};background:${g.dot}1f;min-width:78px"><i style="background:${g.dot}"></i>${g.short}</span><div style="flex:1;min-width:0"><div class="di-p">${r.path}</div>${r.grade==='sens'?`<div class="di-c">${cs}</div>`:''}</div><span class="di-s">${r.size}</span></div>`;}).join('')+
+    (hasS?`<label class="ck"><span class="cb" id="sck"></span>我已知晓将删除 🔴 敏感会话记录</label>`:'');
+  const sck=document.getElementById('sck'),go=document.getElementById('cGo');go.disabled=hasS;
+  if(sck)sck.addEventListener('click',()=>{sck.classList.toggle('on');sck.innerHTML=sck.classList.contains('on')?CHECK:'';go.disabled=!sck.classList.contains('on');});
+  document.getElementById('ovConfirm').classList.add('show');}
+document.getElementById('cCancel').addEventListener('click',()=>document.getElementById('ovConfirm').classList.remove('show'));
+document.getElementById('cGo').addEventListener('click',()=>{document.getElementById('ovConfirm').classList.remove('show');runScrub();});
+document.getElementById('goClean').addEventListener('click',()=>{selectAllSafe();openConfirm();});
+
+/* scrub */
+const sc=document.getElementById('sc'),sx=sc.getContext('2d');
+const d2h=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function lc(a,b,t){const p=d2h(a),q=d2h(b);return `rgb(${p.map((v,i)=>Math.round(v+(q[i]-v)*t)).join(',')})`;}
+const DIRTY=[[0,'#3fae74'],[.45,'#a9c46a'],[.62,'#e0983f'],[.85,'#de5450']];
+function dcol(d){d=Math.max(0,Math.min(1,d));for(let i=1;i<DIRTY.length;i++){if(d<=DIRTY[i][0]){const[a,c0]=DIRTY[i-1],[b,c1]=DIRTY[i];return lc(c0,c1,(d-a)/(b-a));}}return DIRTY[3][1];}
+function runScrub(){document.getElementById('ovScrub').classList.add('show');
+  const dp=window.devicePixelRatio||1,S=220;sc.width=S*dp;sc.height=S*dp;sx.setTransform(dp,0,0,dp,0,0);
+  const cx=S/2,cy=S/2,R=S/2-14,t0=performance.now(),dur=2600;
+  const files=['~/.cursor/CachedExtensions/…','~/.claude/statsig/…','~/.copilot/telemetry.log','…/Caches/…'];let fi=0;
+  const iv=setInterval(()=>{document.getElementById('scF').textContent=files[fi++%files.length];},420);
+  (function f(t){const p=Math.min(1,(t-t0)/dur);sx.clearRect(0,0,S,S);
+    AGENTS.forEach((a,i)=>{const frac=a.size/TOTAL,gap=.05,s0=-Math.PI/2+AGENTS.slice(0,i).reduce((s,x)=>s+x.size/TOTAL*Math.PI*2,0)+gap/2,s1=s0+frac*Math.PI*2-gap;
+      const lp=Math.max(0,Math.min(1,p*AGENTS.length-i+.5)),d=a.dirt*(1-lp);
+      sx.beginPath();sx.arc(cx,cy,R,s0,s1);sx.arc(cx,cy,R*.44,s1,s0,true);sx.closePath();
+      const gr=sx.createRadialGradient(cx,cy,R*.44,cx,cy,R);gr.addColorStop(0,dcol(d*.6));gr.addColorStop(1,dcol(d));sx.fillStyle=gr;sx.globalAlpha=.92;sx.fill();sx.globalAlpha=1;
+      if(lp>0&&lp<1){const sa=s0+(s1-s0)*lp;sx.beginPath();sx.moveTo(cx+Math.cos(sa)*R*.44,cy+Math.sin(sa)*R*.44);sx.lineTo(cx+Math.cos(sa)*R,cy+Math.sin(sa)*R);sx.strokeStyle='rgba(255,255,255,.92)';sx.lineWidth=2.4;sx.stroke();}});
+    sx.beginPath();sx.arc(cx,cy,R*.44,0,Math.PI*2);sx.fillStyle='#161513';sx.fill();
+    sx.fillStyle='#3fae74';sx.font='600 24px ui-monospace,Menlo,monospace';sx.textAlign='center';sx.textBaseline='middle';sx.fillText(Math.round(p*22)+'%',cx,cy-6);
+    sx.fillStyle='#726e66';sx.font='600 9px ui-monospace,Menlo,monospace';sx.fillText('SWEEPING',cx,cy+13);
+    if(p<1)requestAnimationFrame(f);else{clearInterval(iv);document.getElementById('scF').textContent='完成';
+      setTimeout(()=>{document.getElementById('ovScrub').classList.remove('show');showResult();},400);}})(performance.now());}
+function showResult(){const per={'Claude':['#d97757','186 MB'],'ChatGPT':['#10a37f','92 MB'],'Cursor':['#5a9ed6','126 MB'],'Copilot':['#9a86d8','18 MB'],'Windsurf':['#e0983f','41 MB']};
+  document.getElementById('rGB').textContent='1.31 GB';document.getElementById('rFiles').textContent='3,214';document.getElementById('rH').textContent='94';
+  document.getElementById('rGrid').innerHTML=Object.entries(per).map(([n,[c,s]])=>`<div class="resrow"><i style="background:${c}"></i>${n}<b>${s}</b></div>`).join('');
+  document.getElementById('ovResult').classList.add('show');}
+document.getElementById('rDone').addEventListener('click',()=>{document.getElementById('ovResult').classList.remove('show');
+  document.getElementById('ringN').textContent='94';document.getElementById('ringFg').style.strokeDashoffset=14.4;document.getElementById('ringFg').style.stroke='#3fae74';
+  document.querySelector('.hero-txt h1').innerHTML='Disk is <em style="color:var(--green)">swept clean</em>';toast('地层已擦净');});
+document.getElementById('rDetail').addEventListener('click',()=>{document.getElementById('ovResult').classList.remove('show');nav('details');});
+document.getElementById('explain').addEventListener('click',()=>toast('Explain：基于五级安全分级生成清理建议'));
+let tt;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
+</script>
+</body>
+</html>

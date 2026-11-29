@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dusk" data-accent="coral" data-mood="content">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SenseScrub · 存储占比视图（磁力树）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --safe:#3aa76d;--confirm:#007aff;--regret:#e8954a;--sens:#e5484d;
+  --prot:#9aa0a6;--unknown:#b0b4ba;
+  --safe-soft:rgba(58,167,109,.15);--sens-soft:rgba(229,72,77,.14);
+  --regret-soft:rgba(232,149,74,.16);--confirm-soft:rgba(0,122,255,.13);
+  --prot-soft:rgba(154,160,166,.16);--unknown-soft:rgba(176,180,186,.16);
+  --r-sm:7px;--r-md:11px;--r-lg:16px;--r-xl:22px;
+  --ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;
+  --mono:"SF Mono",ui-monospace,monospace;
+}
+:root[data-accent="coral"]{--acc:#ff6b5b;--acc-2:#ff9068;--acc-soft:rgba(255,107,91,.15);--acc-glow:rgba(255,107,91,.35)}
+:root[data-theme="dusk"]{
+  --bg:#0e1014;--bg-2:#15181e;--card:rgba(30,34,42,.72);--card-solid:#1c2028;
+  --line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.13);
+  --ink:#eceef2;--ink-2:#a3a9b3;--ink-3:#6c727d;--ink-4:#474d57;
+  --hover:rgba(255,255,255,.05);--active:rgba(255,255,255,.09);--scrim:rgba(0,0,0,.5);
+  --sh-1:0 1px 2px rgba(0,0,0,.3);--sh-2:0 6px 20px rgba(0,0,0,.4);--sh-3:0 24px 60px rgba(0,0,0,.6);
+}
+html,body{height:100%;font-family:var(--font);color:var(--ink);background:var(--bg);
+  overflow:hidden;font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* titlebar */
+.titlebar{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:14px;
+  padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg-2)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px;letter-spacing:-.02em}
+.brand-mark{width:22px;height:22px;color:var(--acc)}
+.tb-right{margin-left:auto;display:flex;gap:6px;align-items:center}
+
+/* color mode switch */
+.mode{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--card-solid);border:1px solid var(--line)}
+.mode button{padding:4px 11px;border-radius:6px;font-size:12px;font-weight:600;color:var(--ink-2);transition:all .18s var(--ease)}
+.mode button:hover{background:var(--hover);color:var(--ink)}
+.mode button.on{background:var(--acc);color:#fff;box-shadow:0 2px 8px var(--acc-glow)}
+
+.body{display:flex;flex:1;overflow:hidden}
+
+/* sidebar legend + breakdown */
+.sidebar{width:262px;flex:0 0 262px;padding:18px 14px;border-right:1px solid var(--line);
+  overflow-y:auto;display:flex;flex-direction:column;gap:18px;background:var(--bg-2)}
+h3{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);margin-bottom:9px}
+
+.legend{display:flex;flex-direction:column;gap:6px}
+.lg{display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:8px;cursor:pointer;transition:all .15s}
+.lg:hover{background:var(--hover)}
+.lg.off{opacity:.35}
+.lg b{width:11px;height:11px;border-radius:3px;flex:0 0 11px}
+.lg .n{flex:1;font-size:12.5px;font-weight:600}
+.lg .s{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;font-weight:600}
+.lg .p{font-size:10.5px;color:var(--ink-4);font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+
+.total{padding:14px;border-radius:var(--r-md);background:var(--card);border:1px solid var(--line)}
+.total .t{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.total .v{font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:3px;font-variant-numeric:tabular-nums}
+.total .sub{font-size:11.5px;color:var(--ink-3);margin-top:5px;line-height:1.4}
+
+/* main */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.crumb{display:flex;align-items:center;gap:4px;padding:12px 20px;border-bottom:1px solid var(--line);
+  flex-wrap:wrap;background:var(--bg-2)}
+.crumb button{padding:4px 9px;border-radius:7px;font-size:12px;color:var(--ink-2);font-weight:600;transition:all .15s}
+.crumb button:hover{background:var(--hover);color:var(--ink)}
+.crumb button.on{background:var(--acc-soft);color:var(--acc)}
+.crumb .sep{color:var(--ink-4);font-size:11px}
+.crumb .hint{margin-left:auto;font-size:11.5px;color:var(--ink-3)}
+
+.map-wrap{flex:1;position:relative;overflow:hidden}
+#map{position:absolute;inset:14px}
+.node{position:absolute;border-radius:6px;overflow:hidden;cursor:pointer;
+  display:flex;flex-direction:column;justify-content:space-between;padding:7px;
+  transition:transform .18s var(--ease),filter .18s,border-color .18s;
+  border:1.5px solid rgba(0,0,0,.18)}
+.node:hover{transform:scale(1.015);filter:brightness(1.18);z-index:5;border-color:rgba(255,255,255,.5)}
+.node .nm{font-size:12px;font-weight:700;color:#fff;line-height:1.25;
+  text-shadow:0 1px 3px rgba(0,0,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  display:flex;align-items:center;gap:4px}
+.node .vl{font-size:13px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.node .pc{font-size:10px;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
+.node .lock{font-size:10px;opacity:.9}
+.node.has-lock{border-color:var(--prot);border-width:2px}
+.node.dim{filter:grayscale(.7) brightness(.5)}
+
+/* detail panel */
+.detail{width:330px;flex:0 0 330px;border-left:1px solid var(--line);background:var(--bg-2);
+  overflow-y:auto;padding:18px 16px}
+.detail .empty{color:var(--ink-3);font-size:12.5px;text-align:center;padding:40px 10px;line-height:1.6}
+.detail h2{font-size:15px;font-weight:750;letter-spacing:-.01em;margin-bottom:2px;word-break:break-all}
+.detail .pth{font-family:var(--mono);font-size:11px;color:var(--ink-3);word-break:break-all;margin-bottom:12px}
+.stat-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.stat-row .k{color:var(--ink-3)}
+.stat-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+.risk-badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px}
+.items{margin-top:14px}
+.item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:8px;margin-bottom:4px;
+  background:var(--card);border:1px solid var(--line);transition:all .15s}
+.item:hover{border-color:var(--line-2)}
+.item .cb{width:15px;height:15px;border-radius:4px;border:2px solid var(--line-2);flex:0 0 15px}
+.item .cb.on{background:var(--acc);border-color:var(--acc)}
+.item .cb.lock{background:var(--active);cursor:not-allowed}
+.item .nm{flex:1;font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .sz{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.abar{padding:11px 20px;border-top:1px solid var(--line-2);background:var(--card-solid);
+  display:flex;align-items:center;gap:14px;box-shadow:0 -4px 16px var(--scrim)}
+.abar .val{font-size:18px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+.abar .cnt{font-size:12.5px;color:var(--ink-2)}
+.abar .trashn{margin-left:auto;font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.btn{padding:8px 15px;border-radius:9px;font-size:12.5px;font-weight:700;transition:all .2s var(--ease);
+  display:inline-flex;align-items:center;gap:6px}
+.btn-p{background:var(--acc);color:#fff;box-shadow:0 3px 12px var(--acc-glow)}
+.btn-p:hover{transform:translateY(-1px)}
+.btn-p:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="titlebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      SenseScrub · 存储占比
+    </div>
+    <div class="tb-right">
+      <div class="mode" id="mode">
+        <button data-m="risk" class="on">按风险</button>
+        <button data-m="agent">按 Agent</button>
+        <button data-m="kind">按类型</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="total">
+        <div class="t">AI 相关占用</div>
+        <div class="v" id="totV">—</div>
+        <div class="sub" id="totSub">—</div>
+      </div>
+      <div>
+        <h3>风险分布</h3>
+        <div class="legend" id="legend"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="crumb" id="crumb"></div>
+      <div class="map-wrap"><div id="map"></div></div>
+      <div class="abar">
+        <span class="lbl" style="font-size:12.5px;color:var(--ink-3)">已选</span>
+        <span class="val" id="selV">0 B</span>
+        <span class="cnt" id="selC">0 项</span>
+        <span class="trashn">🗑 进废纸篓 · 随时可还原</span>
+        <button class="btn btn-p" id="cleanBtn" disabled>清理所选</button>
+      </div>
+    </main>
+
+    <aside class="detail" id="detail">
+      <div class="empty">点击磁力树中的方块<br>查看该目录的占用明细与可清理项</div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   TREE — built from real `du` measurements (macOS, 2026-11-29)
+   sizes in bytes. risk propagates the max of children upward.
+   ============================================================ */
+const MB=1024*1024, GB=1024*MB;
+const RISK={safe:'#3aa76d',confirm:'#007aff',regret:'#e8954a',sensitive:'#e5484d',protected:'#9aa0a6',unknown:'#b0b4ba'};
+const REMAP={rebuild:'自动重建',download:'重新下载',leftover:'无需恢复',gone:'找不回'};
+
+// leaf(name, size, risk, recovery, path, agent, kind, locked, fileCount)
+function L(name,size,risk,rec,path,agent,kind,locked,fc){return{name,size,risk,rec,path,agent,kind,locked,fc:fc||1,children:null};}
+function D(name,children,path,agent,kind){return{name,size:0,risk:'safe',rec:'rebuild',path,agent,kind,locked:false,fc:0,children};}
+
+// roll up sizes + propagate strongest risk upward
+const RANK={protected:5,sensitive:4,regret:3,confirm:2,safe:1,unknown:0};
+function rollup(n){
+  if(!n.children){ if(n.fc==null)n.fc=1; return n; }
+  let sz=0,fc=0,risk='safe',locked=false;
+  for(const c of n.children){ rollup(c); sz+=c.size; fc+=c.fc;
+    if(RANK[c.risk]>RANK[risk]) risk=c.risk;
+    if(c.locked) locked=true;
+  }
+  n.size=sz; n.fc=fc; n.risk=risk; n.locked=locked; return n;
+}
+
+const TREE = D('AI 相关占用',[
+  D('Electron 更新器残留',[   // ~8.8 GB — the hidden giant, all safe
+    L('kiro ShipIt',2.4*GB,'safe','leftover','~/Library/Caches/com.amazon.kiro.crew.ShipIt','kiro','updater',false,64000),
+    L('kirocrew-updater',1.7*GB,'safe','leftover','~/Library/Caches/kirocrew-desktop-updater','kiro','updater'),
+    L('Trae CN',1.0*GB,'safe','leftover','~/Library/Caches/Trae CN','trae','updater'),
+    L('WorkBuddy Migration',986*MB,'safe','leftover','~/Library/Caches/com.tencent.workbuddy.mac.BundleMigration','workbuddy','updater'),
+    L('orca ShipIt',774*MB,'safe','leftover','~/Library/Caches/com.stablyai.orca.ShipIt','orca','updater'),
+    L('orca-updater',597*MB,'safe','leftover','~/Library/Caches/orca-updater','orca','updater'),
+    L('zcodedesktop-updater',583*MB,'safe','leftover','~/Library/Caches/@zcodedesktop-updater','zcode','updater'),
+    L('opencodedesktop-updater',583*MB,'safe','leftover','~/Library/Caches/@opencodedesktop-updater','opencode','updater'),
+    L('quickwork-updater',531*MB,'safe','leftover','~/Library/Caches/quickwork-updater','quickwork','updater'),
+    L('qoder-updater',486*MB,'safe','leftover','~/Library/Caches/qoder-updater','qoder','updater'),
+  ],'~/Library/Caches','depcache'),
+
+  D('开发依赖缓存',[  // ~7.6 GB — MCP-reused
+    L('npm _cacache',3.6*GB,'safe','download','~/.npm/_cacache','depcache','depcache'),
+    L('go/pkg/mod',3.1*GB,'safe','download','~/go/pkg/mod','depcache','depcache'),
+    L('cargo/registry',2.2*GB,'safe','download','~/.cargo/registry','depcache','depcache'),
+    L('npm _npx (MCP)',792*MB,'safe','download','~/.npm/_npx','mcp','mcp'),
+    L('uv',494*MB,'safe','download','~/.cache/uv','depcache','depcache'),
+    L('go-build',205*MB,'safe','rebuild','~/Library/Caches/go-build','depcache','depcache'),
+    L('Homebrew',146*MB,'safe','download','~/Library/Caches/Homebrew','depcache','depcache'),
+    L('node-gyp',125*MB,'safe','rebuild','~/Library/Caches/node-gyp','depcache','depcache'),
+    L('bun',72*MB,'safe','download','~/Library/Caches/bun','depcache','depcache'),
+  ],'~','depcache'),
+
+  D('Codex',[  // 185M — mixed risk, shows the lock boundary
+    L('computer-use app',65*MB,'confirm','rebuild','~/.codex/computer-use/','codex','temp'),
+    L('.tmp/plugins+marketplaces',53*MB,'safe','download','~/.codex/.tmp/','codex','plugin'),
+    L('plugins/cache',18*MB,'safe','download','~/.codex/plugins/cache/','codex','plugin'),
+    L('logs_2.sqlite',14*MB,'safe','leftover','~/.codex/logs_2.sqlite','codex','log'),
+    L('thread_history.sqlite',7*MB,'sensitive','gone','~/.codex/thread_history_1.sqlite','codex','session',true),
+    L('sessions/',2*MB,'sensitive','gone','~/.codex/sessions/','codex','session'),
+    L('skills/',424*1024,'protected','gone','~/.codex/skills/','codex','skill',true),
+    L('state/goals/memories',1*MB,'regret','gone','~/.codex/state_*.sqlite','codex','data'),
+    L('config.toml (0600)',4096,'protected','gone','~/.codex/config.toml','codex','config',true),
+  ],'~/.codex','other'),
+
+  D('Claude Code',[  // 193M
+    L('projects/ (会话)',189*MB,'sensitive','gone','~/.claude/projects/','claude','session'),
+    L('plugin-directory-cache',2.9*MB,'safe','download','~/.claude/plugins/','claude','plugin'),
+    L('cache/',1.4*MB,'safe','rebuild','~/.claude/cache/','claude','other'),
+    L('shell-snapshots/',12*1024,'safe','rebuild','~/.claude/shell-snapshots/','claude','temp'),
+    L('settings.json',56*1024,'protected','gone','~/.claude/settings.json','claude','config',true),
+  ],'~/.claude','other'),
+
+  D('Grok CLI',[  // 197M — self-update binary is the win
+    L('downloads/ 自更新二进制',182*MB,'safe','download','~/.grok/downloads/','grok','updater'),
+    L('bundled/skills+personas',13*MB,'confirm','download','~/.grok/bundled/','grok','skill'),
+    L('docs/',1*MB,'safe','download','~/.grok/docs/','grok','other'),
+    L('completions/',576*1024,'safe','rebuild','~/.grok/completions/','grok','other'),
+    L('auth.json (0600)',1800,'protected','gone','~/.grok/auth.json','grok','credential',true),
+  ],'~/.grok','other'),
+
+  D('OpenCode',[  // DB is the payload
+    L('opencode.db (会话库)',48*MB,'sensitive','gone','~/.local/share/opencode/opencode.db','opencode','session',true),
+    L('snapshot/',17*MB,'confirm','gone','~/.local/share/opencode/snapshot/','opencode','data'),
+    L('log/',9*MB,'safe','leftover','~/.local/share/opencode/log/','opencode','log'),
+  ],'~/.local/share/opencode','other'),
+
+  D('Cursor',[  // 9.6M
+    L('computer-use-sidecar/',6.3*MB,'confirm','rebuild','~/.cursor/computer-use-sidecar/','cursor','temp'),
+    L('projects/',1.3*MB,'sensitive','gone','~/.cursor/projects/','cursor','session'),
+    L('extensions/',1.3*MB,'confirm','download','~/.cursor/extensions/','cursor','plugin'),
+    L('skills-cursor/',724*1024,'confirm','download','~/.cursor/skills-cursor/','cursor','skill'),
+    L('ai-tracking/',72*1024,'safe','leftover','~/.cursor/ai-tracking/','cursor','log'),
+    L('mcp.json (0600)',4096,'protected','gone','~/.cursor/mcp.json','cursor','config',true),
+  ],'~/.cursor','other'),
+
+  D('其他',[  // small but real
+    L('HuggingFace cache',648*1024,'safe','download','~/.cache/huggingface/xet','huggingface','depcache'),
+    L('Copilot logs',484*1024,'safe','leftover','~/.copilot/logs/','copilot','log'),
+    L('codegraph',80*1024,'safe','rebuild','~/.codegraph/','codegraph','codegraph'),
+  ],'~','other'),
+],'/','aggregate');
+rollup(TREE);
+
+/* ============================================================
+   squarify layout — correct Bruls et al. implementation
+   area ∝ size, near-square rects
+   ============================================================ */
+function squarify(nodes,x,y,w,h){
+  if(!nodes.length||w<=0||h<=0)return nodes.map(n=>({n,x,y,w:0,h:0}));
+  const total=nodes.reduce((s,n)=>s+n.size,0);
+  if(total<=0)return nodes.map(n=>({n,x,y,w:0,h:0}));
+  const scale=(w*h)/total;
+  const sorted=[...nodes].sort((a,b)=>b.size-a.size).map(n=>({n,area:n.size*scale}));
+  const rects=[];
+  squarifyInto(sorted,x,y,w,h,rects);
+  return rects;
+}
+function squarifyInto(items,x,y,w,h,out){
+  if(!items.length)return;
+  if(items.length===1){out.push({n:items[0].n,x,y,w,h});return;}
+  // Decide row orientation: lay along the shorter side.
+  const vertical = w >= h;            // true => a vertical column on the left
+  const side = vertical ? h : w;      // length along which we stack the row
+  // Build the row greedily while aspect ratio improves.
+  let row=[items[0]], rest=items.slice(1), rowArea=items[0].area, i=1;
+  while(rest.length){
+    const next=rest[0];
+    const curWorst=rowWorst(row,side,w,h,vertical);
+    const withNext=[...row,next];
+    const newWorst=rowWorst(withNext,side,w,h,vertical);
+    if(newWorst<=curWorst){row=withNext;rowArea+=next.area;rest=rest.slice(1);i++;}
+    else break;
+  }
+  // Lay out the row.
+  const thickness=rowArea/side;
+  let off=0;
+  for(const it of row){
+    const len=it.area/thickness;
+    if(vertical)out.push({n:it.n,x,y:y+off,w:thickness,h:len});
+    else out.push({n:it.n,x:x+off,y,w:len,h:thickness});
+    off+=len;
+  }
+  // Recurse into the remaining rectangle.
+  if(vertical)squarifyInto(rest,x+thickness,y,w-thickness,h,out);
+  else squarifyInto(rest,x,y+thickness,w,h-thickness,out);
+}
+// worst aspect ratio of a row laid along `side`, in a w×h container
+function rowWorst(row,side,w,h,vertical){
+  const rowArea=row.reduce((s,it)=>s+it.area,0);
+  const thick=rowArea/side;             // thickness of the row
+  let worst=0;
+  for(const it of row){
+    const len=it.area/thick;            // length this item occupies in the row
+    const a=Math.max(thick/len,len/thick);
+    if(a>worst)worst=a;
+  }
+  return worst;
+}
+
+/* ============================================================
+   render
+   ============================================================ */
+const AGENT_COLORS={kiro:'#ff9d5c',trae:'#4b8bbe',workbuddy:'#e8c44a',orca:'#5ec5ff',zcode:'#a06bff',
+  opencode:'#e8954a',quickwork:'#34c77b',qoder:'#ff6fa8',depcache:'#8b9dc3',mcp:'#007aff',
+  codex:'#10a37f',claude:'#d97757',grok:'#c9a227',cursor:'#4b8bbe',copilot:'#8957e5',
+  huggingface:'#ffd257',codegraph:'#6b7280',aggregate:'#3aa76d',other:'#9aa0a6'};
+const KIND_LABEL={updater:'更新器',depcache:'依赖缓存',mcp:'MCP',session:'会话',plugin:'插件',
+  skill:'Skill',log:'日志',temp:'临时',config:'配置',credential:'凭证',data:'数据',other:'其他',codegraph:'索引'};
+
+let mode='risk';
+let root=TREE;
+let stack=[TREE];
+let hiddenRisks=new Set();
+let selected=new Set();
+let selNode=null;
+
+const fmt=b=>{
+  if(b<1024)return b+' B';
+  if(b<MB)return (b/1024).toFixed(0)+' KB';
+  if(b<GB)return (b/MB).toFixed(b<10*MB?1:0)+' MB';
+  return (b/GB).toFixed(2)+' GB';
+};
+
+function colorOf(n){
+  if(mode==='risk')return RISK[n.risk];
+  if(mode==='agent')return AGENT_COLORS[n.agent]||'#9aa0a6';
+  // kind — derive a stable hue per kind
+  const kc={updater:'#ff9d5c',depcache:'#8b9dc3',mcp:'#007aff',session:'#e5484d',plugin:'#a06bff',
+    skill:'#34c77b',log:'#6b7280',temp:'#5ec5ff',config:'#9aa0a6',credential:'#e5484d',
+    data:'#e8c44a',other:'#9aa0a6',codegraph:'#6b7280'};
+  return kc[n.kind]||'#9aa0a6';
+}
+
+function render(){
+  const map=document.getElementById('map');
+  const W=map.clientWidth,H=map.clientHeight;
+  map.innerHTML='';
+  const nodes=root.children&&root.children.length?root.children:[root];
+  const rects=squarify(nodes,0,0,W,H);
+  const total=root.size;
+  for(const r of rects){
+    const {n}=r;
+    const el=document.createElement('div');
+    el.className='node'+(n.locked?' has-lock':'');
+    const hidden=n.risk&&hiddenRisks.has(n.risk);
+    if(hidden)el.classList.add('dim');
+    el.style.left=r.x+'px';el.style.top=r.y+'px';
+    el.style.width=Math.max(0,r.w-3)+'px';el.style.height=Math.max(0,r.h-3)+'px';
+    el.style.background=colorOf(n);
+    const pct=total>0?(n.size/total*100).toFixed(1):'0';
+    const big=r.w>90&&r.h>52, mid=r.w>52&&r.h>34;
+    let inner='';
+    if(big)inner=`<div class="nm">${n.locked?'🔒':''}${n.name}</div><div><div class="vl">${fmt(n.size)}</div><div class="pc">${pct}%</div></div>`;
+    else if(mid)inner=`<div class="nm">${n.name}</div><div class="vl" style="font-size:11px">${fmt(n.size)}</div>`;
+    else inner=`<div class="nm" style="font-size:10px">${n.name}</div>`;
+    el.innerHTML=inner;
+    el.title=`${n.path}\n${fmt(n.size)} · ${pct}% · ${n.fc.toLocaleString()} 文件\n风险:${n.risk}${n.locked?' · 含锁定项':''}\n恢复:${REMAP[n.rec]||n.rec}`;
+    el.onclick=(e)=>{e.stopPropagation();drill(n);};
+    el.oncontextmenu=(e)=>{e.preventDefault();e.stopPropagation();toggleSel(n);};
+    map.appendChild(el);
+  }
+  renderCrumb();renderLegend();renderTotal();renderDetail();renderBar();
+}
+
+function drill(n){ if(!n.children||!n.children.length){renderDetailFor(n);return;} root=n;stack.push(n);selected.clear();render(); }
+function up(to){ const i=stack.indexOf(to); if(i<0)return; stack=stack.slice(0,i+1); root=to; selected.clear(); render(); }
+
+function renderCrumb(){
+  const c=document.getElementById('crumb');c.innerHTML='';
+  stack.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.textContent=s.name+(i<stack.length-1?'':'');
+    b.className=i===stack.length-1?'on':'';
+    b.onclick=()=>up(s);c.appendChild(b);
+    if(i<stack.length-1){const sp=document.createElement('span');sp.className='sep';sp.textContent='›';c.appendChild(sp);}
+  });
+  const h=document.createElement('span');h.className='hint';
+  h.textContent='点击方块下钻 · 右键勾选清理';c.appendChild(h);
+}
+
+function renderTotal(){
+  document.getElementById('totV').textContent=fmt(TREE.size);
+  const safe=collect(TREE).filter(n=>n.risk==='safe'&&!n.locked).reduce((s,n)=>s+n.size,0);
+  document.getElementById('totSub').textContent=`${TREE.fc.toLocaleString()} 文件 · 🟢 可安全回收 ${fmt(safe)}`;
+}
+function collect(n,acc=[]){ if(n.children)for(const c of n.children)collect(c,acc); else acc.push(n); return acc; }
+
+function renderLegend(){
+  const counts={};
+  collect(TREE).forEach(n=>{counts[n.risk]=(counts[n.risk]||0)+n.size;});
+  const order=['safe','confirm','regret','sensitive','protected','unknown'];
+  const labels={safe:'🟢 安全',confirm:'🟠 待确认',regret:'🟡 可再生',sensitive:'🔴 敏感',protected:'⛔ 保护',unknown:'⚪ 未识别'};
+  const lg=document.getElementById('legend');lg.innerHTML='';
+  for(const k of order){
+    const sz=counts[k]||0;if(!sz)continue;
+    const d=document.createElement('div');
+    d.className='lg'+(hiddenRisks.has(k)?' off':'');
+    d.innerHTML=`<b style="background:${RISK[k]}"></b><span class="n">${labels[k]}</span><span class="s">${fmt(sz)}</span><span class="p">${(sz/TREE.size*100).toFixed(1)}%</span>`;
+    d.onclick=()=>{hiddenRisks.has(k)?hiddenRisks.delete(k):hiddenRisks.add(k);render();};
+    lg.appendChild(d);
+  }
+}
+
+function renderDetailFor(n){
+  selNode=n;
+  const leaves=collect(n);
+  const el=document.getElementById('detail');
+  const risks=[...new Set(leaves.map(l=>l.risk))];
+  let items=leaves.slice(0,40).map(l=>`
+    <div class="item"><div class="cb ${l.locked?'lock':(selected.has(l)?'on':'')}"
+        onclick="${l.locked?'':'toggleSel(l);renderDetailFor(selNode);renderBar();'}"></div>
+      <div style="flex:1;min-width:0"><div class="nm" style="white-space:normal">${l.name}</div>
+      <div style="font-size:10px;color:var(--ink-3)">${KIND_LABEL[l.kind]||l.kind} · ${REMAP[l.rec]||l.rec}</div></div>
+      <div class="sz">${fmt(l.size)}</div></div>`).join('');
+  el.innerHTML=`<h2>${n.name}</h2><div class="pth">${n.path}</div>
+    <div class="stat-row"><span class="k">总占用</span><span class="v">${fmt(n.size)}</span></div>
+    <div class="stat-row"><span class="k">占 AI 总量</span><span class="v">${(n.size/TREE.size*100).toFixed(1)}%</span></div>
+    <div class="stat-row"><span class="k">文件数</span><span class="v">${n.fc.toLocaleString()}</span></div>
+    <div class="stat-row"><span class="k">涉及风险</span><span class="v">${risks.map(r=>RISK[r]?'':r).join(' ')}${risks.map(r=>r).join('/')}</span></div>
+    ${n.locked?'<div class="stat-row"><span class="k">🔒</span><span class="v">含锁定项</span></div>':''}
+    <div class="items"><h3>明细 (${leaves.length})</h3>${items||'<div style="color:var(--ink-3);font-size:12px">叶子节点</div>'}</div>`;
+}
+
+function renderDetail(){
+  if(selNode)renderDetailFor(selNode);
+  else document.getElementById('detail').innerHTML='<div class="empty">点击磁力树中的方块<br>查看该目录的占用明细与可清理项</div>';
+}
+
+function toggleSel(n){
+  const leaves=collect(n);
+  const allSel=leaves.every(l=>selected.has(l));
+  for(const l of leaves){ if(l.locked)continue; allSel?selected.delete(l):selected.add(l); }
+  render();renderDetailFor(selNode||n);
+}
+window.toggleSel=toggleSel;
+
+function renderBar(){
+  const size=[...selected].reduce((s,l)=>s+l.size,0);
+  document.getElementById('selV').textContent=fmt(size);
+  document.getElementById('selC').textContent=`${selected.size} 项`;
+  document.getElementById('cleanBtn').disabled=selected.size===0;
+}
+
+document.getElementById('cleanBtn').onclick=()=>{
+  const size=[...selected].reduce((s,l)=>s+l.size,0);
+  document.getElementById('selV').textContent=fmt(size);
+  alert(`(演示) 将移入废纸篓 ${selected.size} 项 / ${fmt(size)}\n\n实际实现：policy 四道门 → trash 后端 → 可撤销`);
+};
+
+document.getElementById('mode').onclick=(e)=>{
+  const b=e.target.closest('button');if(!b)return;
+  mode=b.dataset.m;
+  document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));
+  render();
+};
+
+// right-click a node to select its whole subtree
+document.getElementById('map').oncontextmenu=(e)=>e.preventDefault();
+
+render();
+window.addEventListener('resize',render);
+</script>
+</body>
+</html>

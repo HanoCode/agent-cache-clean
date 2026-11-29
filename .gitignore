@@ -1,0 +1,25 @@
+# Binaries
+/bin/
+/sensesearch
+*.exe
+
+# Go
+*.test
+*.out
+
+# Node / frontend (M2+ Wails assets)
+node_modules/
+web/dist/
+internal/gui/assets/build/
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Local scratch
+*.log
+/tmp/
+.scratch/
+
+# Third-party reference projects (read-only analysis inputs, not ours)
+/temp/

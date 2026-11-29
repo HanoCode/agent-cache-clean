@@ -1,0 +1,42 @@
+;; sandbox-dev.sb — deny-by-default dev confinement for SenseScrub
+;;
+;; TEMPLATE: `make sandbox` bakes @HOME@ and @SCRATCH@ into a concrete profile
+;; (etc -> .scratch/sandbox-gen.sb) via sed, because sandbox-exec rejects
+;; `-D VAR=val` params on this host ("unbound variable").
+;;
+;; IMPORTANT (see DESIGN.md §II): this is a DEVELOPMENT AID for extra
+;; confidence while testing, NOT the shipping security boundary. The policy
+;; layer (internal/policy) is the real access-control gate.
+;;
+;; Usage:  make sandbox
+
+(version 1)
+
+;; Deny everything first...
+(deny default)
+
+;; ...then allow only what a read-only scan legitimately needs.
+(allow file-read*)
+(allow process-exec)
+(allow process-fork)
+(allow sysctl-read)
+(allow mach-lookup)
+
+;; Allow writing ONLY inside the scratch tree. Even a hypothetical bug in the
+;; scanner cannot escape it.
+(allow file-write*
+  (subpath "@SCRATCH@"))
+
+;; Explicitly block writes to real agent homes and system locations.
+(deny file-write*
+  (subpath "@HOME@/.claude")
+  (subpath "@HOME@/.codex")
+  (subpath "@HOME@/.cursor")
+  (subpath "@HOME@/.gemini")
+  (subpath "@HOME@/.Trash")
+  (subpath "@HOME@/.ssh")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/etc")
+  (subpath "/var"))

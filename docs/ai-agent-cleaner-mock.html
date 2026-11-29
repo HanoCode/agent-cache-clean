@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SenseScrub — AI Agent Cache Cleaner</title>
+<style>
+  :root{
+    --bg-desktop-1:#080b12;
+    --bg-desktop-2:#131a2a;
+    --chrome:#1b2029;
+    --chrome-hi:#262d39;
+    --chrome-line:#0e1219;
+    --panel:#12161e;
+    --panel-2:#171c26;
+    --line:#242b38;
+    --line-soft:#1c2230;
+    --ink:#eef3f8;
+    --ink-dim:#8e9bb0;
+    --ink-faint:#5d6879;
+    --dirty:#ff7a2f;
+    --dirty-2:#b061ff;
+    --clean:#2fe0c8;
+    --mint:#5dffb0;
+    --risk:#ff4d5e;
+    --radius:12px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--font);
+    background:
+      radial-gradient(1200px 700px at 50% 38%, #16203a 0%, transparent 60%),
+      radial-gradient(800px 600px at 85% 90%, rgba(47,224,200,.06) 0%, transparent 60%),
+      linear-gradient(160deg, var(--bg-desktop-2), var(--bg-desktop-1));
+    display:flex;align-items:center;justify-content:center;
+    color:var(--ink);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+
+  /* ---------- window shell ---------- */
+  .window{
+    width:1100px;height:720px;
+    background:var(--panel);
+    border-radius:var(--radius);
+    box-shadow:0 40px 90px -20px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.07), 0 0 120px -40px rgba(47,224,200,.12);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+    position:relative;
+  }
+  .titlebar{
+    height:44px;flex:0 0 44px;
+    background:linear-gradient(var(--chrome-hi),var(--chrome));
+    border-bottom:1px solid var(--chrome-line);
+    display:flex;align-items:center;
+    padding:0 16px;
+    position:relative;z-index:30;
+  }
+  .traffic{display:flex;gap:8px}
+  .light{width:13px;height:13px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.35)}
+  .light::after{content:"";position:absolute;inset:2px 2px 5px 2px;border-radius:50%;background:rgba(255,255,255,.28)}
+  .light.close{background:#ff5f57}.light.min{background:#febc2e}.light.max{background:#28c840}
+  .title{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    display:flex;align-items:center;gap:8px;
+    font-size:13px;font-weight:600;color:var(--ink-dim);letter-spacing:.2px;
+  }
+  .title .dot{width:7px;height:7px;border-radius:50%;background:var(--dirty);box-shadow:0 0 8px var(--dirty);transition:background .4s, box-shadow .4s}
+  .title .dot.clean{background:var(--clean);box-shadow:0 0 8px var(--clean)}
+  .title .sub{color:var(--ink-faint);font-weight:500}
+
+  .app{flex:1;display:grid;grid-template-columns:1fr 372px;min-height:0}
+
+  /* ---------- stage ---------- */
+  .stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    background:radial-gradient(560px 460px at 50% 50%, rgba(47,224,200,.05), transparent 70%);}
+  #trail,#disk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  #trail{pointer-events:none}
+  #disk{cursor:default}
+
+  .readout{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;align-items:center;pointer-events:none;text-align:center}
+  .readout .eyebrow{font-size:10px;font-weight:700;letter-spacing:.34em;color:var(--ink-faint);text-transform:uppercase;margin-bottom:8px;transition:color .4s}
+  .readout .health{font-size:56px;font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;
+    text-shadow:0 0 30px rgba(255,122,47,.35);transition:text-shadow .5s}
+  .readout .health.clean{text-shadow:0 0 34px rgba(47,224,200,.5)}
+  .readout .health small{font-size:22px;font-weight:700;color:var(--ink-dim);margin-left:2px}
+  .readout .status{margin-top:10px;font-size:13px;color:var(--ink-dim);font-weight:600;letter-spacing:.02em;transition:color .4s}
+  .readout .status.clean{color:var(--clean)}
+  .readout .status.warn{color:var(--dirty)}
+
+  .ring-gauge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);pointer-events:none;transition:opacity .4s}
+  .ring-gauge circle{fill:none;stroke-width:3}
+  .ring-gauge .track{stroke:rgba(255,255,255,.05)}
+  .ring-gauge .prog{stroke:var(--clean);stroke-linecap:round;stroke-dasharray:490;stroke-dashoffset:490;
+    transition:stroke-dashoffset 1s cubic-bezier(.3,1,.4,1), stroke .5s;filter:drop-shadow(0 0 6px var(--clean))}
+  .ring-gauge.warn .prog{stroke:var(--dirty);filter:drop-shadow(0 0 6px var(--dirty))}
+
+  .stage-foot{position:absolute;bottom:20px;left:24px;right:24px;display:flex;justify-content:space-between;
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);font-weight:600;pointer-events:none}
+  .stage-foot .swatch{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .legend{display:flex;gap:18px}
+  .scan-title{position:absolute;top:26px;left:0;right:0;text-align:center;pointer-events:none;
+    font-size:11px;letter-spacing:.34em;text-transform:uppercase;color:var(--ink-faint);font-weight:700;transition:opacity .3s}
+
+  /* ---------- tooltip ---------- */
+  .tooltip{position:fixed;z-index:80;width:266px;pointer-events:none;opacity:0;transform:translateY(5px);
+    transition:opacity .16s, transform .16s;
+    background:rgba(19,23,32,.95);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--line);border-radius:11px;padding:13px 14px;
+    box-shadow:0 18px 44px -12px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.03)}
+  .tooltip.show{opacity:1;transform:translateY(0)}
+  .tooltip::before{content:"";position:absolute;left:18px;top:-5px;width:9px;height:9px;background:inherit;
+    border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg);background:rgba(19,23,32,.95)}
+  .tt-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .tt-chip{width:10px;height:10px;border-radius:3px;flex:0 0 10px}
+  .tt-name{font-size:15px;font-weight:700}
+  .tt-risk{margin-left:auto;font-size:9px;font-weight:800;letter-spacing:.12em;padding:3px 7px;border-radius:20px;text-transform:uppercase}
+  .tt-risk.high{color:var(--risk);background:rgba(255,77,94,.13);border:1px solid rgba(255,77,94,.32)}
+  .tt-risk.med{color:#ffc65c;background:rgba(255,198,92,.1);border:1px solid rgba(255,198,92,.28)}
+  .tt-risk.low{color:var(--clean);background:rgba(47,224,200,.1);border:1px solid rgba(47,224,200,.28)}
+  .tt-path{font-family:var(--mono);font-size:11px;color:var(--ink-dim);margin-bottom:11px;word-break:break-all;line-height:1.45}
+  .tt-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+  .tt-cell .k{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);font-weight:700;margin-bottom:3px}
+  .tt-cell .v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+  .tt-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}
+  .tt-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--dirty),var(--dirty-2))}
+
+  /* ---------- side panel ---------- */
+  .side{background:linear-gradient(180deg,var(--panel-2),#10141c);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;min-height:0;position:relative;z-index:10}
+  .side-view{position:absolute;inset:0;padding:22px 20px;display:flex;flex-direction:column;min-height:0;
+    opacity:0;transform:translateX(14px);pointer-events:none;transition:opacity .3s, transform .3s}
+  .side-view.active{opacity:1;transform:none;pointer-events:auto}
+  .side h2{font-size:20px;font-weight:800;letter-spacing:-.02em}
+  .side .lead{font-size:12.5px;color:var(--ink-dim);margin-top:5px;line-height:1.5}
+  .side-actions{margin-top:auto;display:flex;flex-direction:column;gap:9px}
+
+  .agent-list{margin-top:16px;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;margin-right:-4px}
+  .agent-list::-webkit-scrollbar{width:6px}
+  .agent-list::-webkit-scrollbar-thumb{background:#2a3140;border-radius:4px}
+  .row{display:grid;grid-template-columns:20px 10px 1fr auto;align-items:center;gap:10px;
+    padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid transparent;
+    transition:background .18s, border-color .18s, transform .18s;animation:rowIn .4s both}
+  .row:hover{background:rgba(255,255,255,.05);border-color:var(--line)}
+  @keyframes rowIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+  .tgl{width:18px;height:18px;border-radius:5px;border:1.5px solid #3a4354;background:rgba(255,255,255,.03);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;padding:0}
+  .tgl svg{opacity:0;transform:scale(.5);transition:all .15s}
+  .tgl.on{background:var(--clean);border-color:var(--clean)}
+  .tgl.on svg{opacity:1;transform:scale(1)}
+  .row .sw{width:10px;height:10px;border-radius:3px}
+  .row .nm{font-size:13.5px;font-weight:700;line-height:1.2}
+  .row .pt{font-family:var(--mono);font-size:9.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .row .mt{text-align:right}
+  .row .sz{font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums}
+  .row .fc{font-size:9.5px;color:var(--ink-faint);margin-top:2px}
+  .row .bar{grid-column:2/5;height:3px;border-radius:3px;background:rgba(255,255,255,.05);overflow:hidden;margin-top:2px}
+  .row .bar i{display:block;height:100%;border-radius:3px;transition:width 1s cubic-bezier(.3,1,.4,1)}
+
+  .selrow{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-bottom:12px;border-bottom:1px solid var(--line-soft)}
+  .selrow .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);font-weight:700}
+  .linkbtn{font-size:11.5px;color:var(--clean);font-weight:700;letter-spacing:.04em;padding:4px 8px;border-radius:6px;transition:background .15s}
+  .linkbtn:hover{background:rgba(47,224,200,.1)}
+
+  .btn{border-radius:11px;padding:13px 18px;font-size:14px;font-weight:800;letter-spacing:.02em;
+    transition:transform .15s, box-shadow .2s, background .2s, opacity .2s;display:flex;align-items:center;justify-content:center;gap:9px}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:linear-gradient(135deg,var(--dirty),#ff5a8a);color:#1a0d06;
+    box-shadow:0 10px 26px -8px rgba(255,122,47,.6), inset 0 1px 0 rgba(255,255,255,.35)}
+  .btn-primary:hover{box-shadow:0 14px 34px -8px rgba(255,122,47,.8), inset 0 1px 0 rgba(255,255,255,.4);transform:translateY(-1px)}
+  .btn-primary:disabled{opacity:.35;cursor:not-allowed;transform:none;box-shadow:none}
+  .btn-clean{background:linear-gradient(135deg,var(--clean),var(--mint));color:#04211c;
+    box-shadow:0 10px 26px -8px rgba(47,224,200,.55), inset 0 1px 0 rgba(255,255,255,.4)}
+  .btn-clean:hover{box-shadow:0 14px 34px -8px rgba(47,224,200,.75), inset 0 1px 0 rgba(255,255,255,.45);transform:translateY(-1px)}
+  .btn-ghost{background:rgba(255,255,255,.05);color:var(--ink-dim);border:1px solid var(--line)}
+  .btn-ghost:hover{background:rgba(255,255,255,.09);color:var(--ink)}
+  .btn-ghost:disabled{opacity:.35;cursor:not-allowed}
+
+  .total-card{margin-top:16px;padding:16px;border-radius:12px;background:rgba(255,122,47,.06);border:1px solid rgba(255,122,47,.2)}
+  .total-card .k{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-dim);font-weight:700}
+  .total-card .v{font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin-top:4px;color:var(--dirty);font-variant-numeric:tabular-nums}
+  .total-card .m{font-size:11.5px;color:var(--ink-faint);margin-top:6px;font-variant-numeric:tabular-nums}
+
+  /* scanning */
+  .prog-wrap{margin-top:20px}
+  .prog-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}
+  .prog-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--dirty),var(--dirty-2));border-radius:6px;
+    box-shadow:0 0 12px rgba(255,122,47,.6)}
+  .prog-meta{display:flex;justify-content:space-between;margin-top:9px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);font-weight:700}
+  .counters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .counter{padding:14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line-soft)}
+  .counter .k{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);font-weight:700}
+  .counter .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:4px}
+  .log{margin-top:16px;flex:1;min-height:0;overflow:hidden;font-family:var(--mono);font-size:10.5px;line-height:1.9;color:var(--ink-dim);
+    display:flex;flex-direction:column;justify-content:flex-end;mask-image:linear-gradient(transparent,#000 34%);-webkit-mask-image:linear-gradient(transparent,#000 34%)}
+  .log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:rowIn .25s both}
+  .log .ok{color:var(--clean)}
+  .log .hot{color:var(--dirty)}
+  .spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,122,47,.25);border-top-color:var(--dirty);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* result */
+  .result-hero{margin-top:18px;padding:18px;border-radius:14px;background:linear-gradient(150deg,rgba(47,224,200,.12),rgba(93,255,176,.05));
+    border:1px solid rgba(47,224,200,.28);text-align:center}
+  .result-hero .k{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--clean);font-weight:800}
+  .result-hero .v{font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin-top:6px;color:var(--clean);font-variant-numeric:tabular-nums;
+    text-shadow:0 0 26px rgba(47,224,200,.35)}
+  .result-hero .m{font-size:12px;color:var(--ink-dim);margin-top:8px;font-variant-numeric:tabular-nums}
+  .lifeform{margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(47,224,200,.06);border:1px solid rgba(47,224,200,.2);
+    display:flex;align-items:center;gap:12px}
+  .lifeform .pulse{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle,var(--clean),transparent 70%);flex:0 0 34px;animation:pulse 1.8s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(.9);opacity:.7}50%{transform:scale(1.1);opacity:1}}
+  .lifeform .lf-k{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);font-weight:700}
+  .lifeform .lf-v{font-size:14px;font-weight:800;color:var(--clean);margin-top:2px}
+  .lifeform .lf-v small{font-size:11px;color:var(--ink-dim);font-weight:600}
+
+  /* ---------- modal ---------- */
+  .modal-back{position:absolute;inset:44px 0 0 0;z-index:40;background:rgba(6,8,13,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+  .modal-back.show{opacity:1;pointer-events:auto}
+  .modal{width:530px;max-height:520px;background:#161b25;border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 30px 70px -16px rgba(0,0,0,.85);display:flex;flex-direction:column;overflow:hidden;
+    transform:translateY(16px) scale(.97);transition:transform .3s cubic-bezier(.2,1.2,.4,1)}
+  .modal-back.show .modal{transform:none}
+  .modal-head{padding:18px 20px 14px;border-bottom:1px solid var(--line-soft)}
+  .modal-head h3{font-size:19px;font-weight:800;letter-spacing:-.02em}
+  .modal-head p{font-size:12.5px;color:var(--ink-dim);margin-top:5px;line-height:1.5}
+  .modal-list{padding:8px 12px;overflow:auto;flex:1;min-height:0}
+  .modal-list::-webkit-scrollbar{width:6px}
+  .modal-list::-webkit-scrollbar-thumb{background:#2a3140;border-radius:4px}
+  .mi{display:grid;grid-template-columns:20px 1fr auto;gap:11px;align-items:center;padding:11px 8px;border-radius:10px;transition:background .15s;animation:rowIn .35s both}
+  .mi:hover{background:rgba(255,255,255,.035)}
+  .mi .pth{font-family:var(--mono);font-size:11.5px;word-break:break-all;line-height:1.4}
+  .mi .sub{font-size:10.5px;color:var(--ink-faint);margin-top:3px}
+  .mi .sz{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+  .mi.high .pth{color:#ffb3bb}
+  .badge{font-size:8.5px;font-weight:800;letter-spacing:.1em;padding:2px 6px;border-radius:5px;text-transform:uppercase;vertical-align:1px;margin-left:6px}
+  .badge.high{color:var(--risk);background:rgba(255,77,94,.14)}
+  .modal-foot{padding:14px 20px;border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.18)}
+  .modal-foot .note{font-size:11px;color:var(--ink-faint);display:flex;align-items:center;gap:7px;line-height:1.4}
+  .modal-foot .note b{color:var(--risk);font-weight:800}
+  .warn-ic{color:var(--risk);font-size:16px;line-height:1}
+
+  /* ---------- footer ---------- */
+  .statusbar{height:30px;flex:0 0 30px;background:#0d1117;border-top:1px solid var(--chrome-line);
+    display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:10.5px;color:var(--ink-faint);letter-spacing:.08em;font-weight:600}
+  .statusbar .lft{display:flex;align-items:center;gap:8px}
+  .statusbar .ind{width:6px;height:6px;border-radius:50%;background:var(--dirty);transition:background .4s}
+  .statusbar .ind.clean{background:var(--clean)}
+</style>
+</head>
+<body>
+
+<div class="window">
+  <!-- title bar -->
+  <div class="titlebar">
+    <div class="traffic">
+      <button class="light close" aria-label="close"></button>
+      <button class="light min" aria-label="minimize"></button>
+      <button class="light max" aria-label="maximize"></button>
+    </div>
+    <div class="title">
+      <span class="dot" id="titleDot"></span>
+      <span>SenseScrub</span>
+      <span class="sub" id="titleSub">— AI Agent Cache Cleaner</span>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- stage -->
+    <div class="stage" id="stage">
+      <canvas id="trail"></canvas>
+      <canvas id="disk"></canvas>
+
+      <svg class="ring-gauge" id="ringGauge" width="170" height="170" viewBox="0 0 170 170">
+        <circle class="track" cx="85" cy="85" r="78"></circle>
+        <circle class="prog" id="ringProg" cx="85" cy="85" r="78"></circle>
+      </svg>
+
+      <div class="readout" id="readout">
+        <div class="eyebrow" id="roEyebrow">Lifeform Health</div>
+        <div class="health" id="roHealth">0<small>%</small></div>
+        <div class="status warn" id="roStatus">Critical grime</div>
+      </div>
+
+      <div class="scan-title" id="scanTitle" style="opacity:0">Diagnostic sweep in progress</div>
+
+      <div class="stage-foot">
+        <div class="legend">
+          <span><span class="swatch" style="background:var(--dirty)"></span>Grimy</span>
+          <span><span class="swatch" style="background:var(--dirty-2)"></span>Encrusted</span>
+          <span><span class="swatch" style="background:var(--clean)"></span>Scrubbed</span>
+        </div>
+        <div id="footSector">&nbsp;</div>
+      </div>
+    </div>
+
+    <!-- side panel -->
+    <div class="side">
+      <!-- overview -->
+      <div class="side-view active" id="view-overview">
+        <h2>Agent Build-up</h2>
+        <p class="lead">Six sectors of your disk are caked with AI residue. Scrub them clean.</p>
+        <div class="selrow">
+          <span class="lbl">Select sectors</span>
+          <button class="linkbtn" id="selAll">Select all</button>
+        </div>
+        <div class="agent-list" id="agentList"></div>
+        <div class="side-actions">
+          <div class="total-card">
+            <div class="k">Total build-up</div>
+            <div class="v" id="totalSize">0 B</div>
+            <div class="m" id="totalMeta">0 files across 0 agents</div>
+          </div>
+          <button class="btn btn-primary" id="btnScan">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.5" y2="16.5"></line></svg>
+            Scan for build-up
+          </button>
+        </div>
+      </div>
+
+      <!-- scanning -->
+      <div class="side-view" id="view-scanning">
+        <h2>Scanning</h2>
+        <p class="lead">Sweeping every agent's cache directories for reclaimable residue.</p>
+        <div class="prog-wrap">
+          <div class="prog-bar"><i id="scanProgBar"></i></div>
+          <div class="prog-meta"><span id="scanProgTxt">0%</span><span id="scanProgAgent">—</span></div>
+        </div>
+        <div class="counters">
+          <div class="counter"><div class="k">Found</div><div class="v" id="cFound">0</div></div>
+          <div class="counter"><div class="k">Build-up</div><div class="v" id="cSize">0 B</div></div>
+        </div>
+        <div class="log" id="scanLog"></div>
+        <div class="side-actions">
+          <button class="btn btn-ghost" disabled><span class="spinner"></span> Scanning…</button>
+        </div>
+      </div>
+
+      <!-- result -->
+      <div class="side-view" id="view-result">
+        <h2>Scrubbed clean</h2>
+        <p class="lead">Your agent lifeform is thriving. Here's what came off the disk.</p>
+        <div class="result-hero">
+          <div class="k">Reclaimed</div>
+          <div class="v" id="resTotal">0 B</div>
+          <div class="m" id="resMeta">0 files removed</div>
+        </div>
+        <div class="lifeform">
+          <div class="pulse"></div>
+          <div>
+            <div class="lf-k">Lifeform health</div>
+            <div class="lf-v" id="resHealth">0% <small>was 0%</small></div>
+          </div>
+        </div>
+        <div class="agent-list" id="resultList" style="margin-top:14px"></div>
+        <div class="side-actions">
+          <button class="btn btn-primary" id="btnAgain">Scan again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- confirm modal -->
+  <div class="modal-back" id="modalBack">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3>Confirm scrub</h3>
+        <p>These cached files will be permanently removed from your disk. Review the paths before proceeding.</p>
+      </div>
+      <div class="modal-list" id="modalList"></div>
+      <div class="modal-foot">
+        <div class="note"><span class="warn-ic">⚠</span><span><b id="mfHigh">0</b> high-risk items included · <span id="mfCount">0</span> files total</span></div>
+        <button class="btn btn-ghost" id="btnCancel" style="padding:11px 16px">Cancel</button>
+        <button class="btn btn-clean" id="btnConfirm" style="padding:11px 20px">Scrub clean</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <div class="lft"><span class="ind" id="statusInd"></span><span id="statusTxt">Ready — 0 sectors analyzed</span></div>
+    <div>Demo · all data is synthetic</div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ================= data ================= */
+  const GB = 1024*1024*1024, MB = 1024*1024;
+  const AGENTS = [
+    {id:'claude',  name:'Claude',   path:'~/Library/Application Support/Claude',        size:3.4*GB,  files:12480, risk:'high', items:[['Conversation cache & session state',1.1*GB,3120,'high'],['Model KV-cache shards',1.6*GB,6240,'med'],['Telemetry & usage logs',0.7*GB,3120,'low']]},
+    {id:'chatgpt', name:'ChatGPT',  path:'~/Library/Application Support/ChatGPT',       size:2.1*GB,  files:8340,  risk:'med',  items:[['Indexed conversation store',0.9*GB,2140,'med'],['Audio transcription temp',0.7*GB,3600,'low'],['Image generation cache',0.5*GB,2600,'low']]},
+    {id:'cursor',  name:'Cursor',   path:'~/Library/Application Support/Cursor',        size:4.2*GB,  files:15200, risk:'high', items:[['Workspace vector index',1.9*GB,2100,'med'],['Codebase embeddings cache',1.8*GB,9800,'med'],['Chat history & tab state',0.5*GB,3300,'high']]},
+    {id:'copilot', name:'Copilot',  path:'~/.vscode/extensions/copilot-cache',          size:1.3*GB,  files:4210,  risk:'low',  items:[['Inline suggestion cache',0.6*GB,1800,'low'],['Completion model blobs',0.7*GB,2410,'med']]},
+    {id:'gemini',  name:'Gemini',   path:'~/Library/Application Support/GeminiCLI',     size:0.6*GB,  files:1930,  risk:'low',  items:[['Prompt response cache',0.35*GB,930,'low'],['Tool output temp',0.25*GB,1000,'low']]},
+    {id:'generic', name:'Generic temp', path:'~/Library/Caches/ai-agents',               size:0.3*GB,  files:6120,  risk:'low',  items:[['Orphaned temp buffers',0.18*GB,4120,'low'],['Lock files & sockets',0.12*GB,2000,'low']]}
+  ];
+  const TOTAL_SIZE = AGENTS.reduce((s,a)=>s+a.size,0);
+  const MAX_SIZE = Math.max(...AGENTS.map(a=>a.size));
+  const TAU = Math.PI*2, START = -Math.PI/2, GAP = 0.035;
+  const R_IN = 108, R_OUT = 186, R_LABEL = 210;
+  const CX = 258, CY = 258;
+
+  /* ================= helpers ================= */
+  const $ = id => document.getElementById(id);
+  const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+  const lerp = (a,b,t) => a+(b-a)*t;
+  const easeOutCubic = t => 1-Math.pow(1-t,3);
+  const easeInOut = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+  const easeOutBack = t => { const c=1.35; return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2); };
+
+  function fmtSize(b){
+    if(b >= GB) return (b/GB).toFixed(b/GB >= 10 ? 1 : 2)+' GB';
+    if(b >= MB) return (b/MB).toFixed(b/MB >= 100 ? 0 : 1)+' MB';
+    if(b >= 1024) return Math.round(b/1024)+' KB';
+    return Math.round(b)+' B';
+  }
+  function fmtNum(n){ return n.toLocaleString('en-US'); }
+  function hex2rgb(h){ h=h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+  const rgbStr = c => 'rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')';
+  function mixColor(stops, t){
+    t = clamp(t,0,1);
+    const seg = 1/(stops.length-1), i = Math.min(stops.length-2, Math.floor(t/seg)), f = (t-i*seg)/seg;
+    const a = hex2rgb(stops[i]), b = hex2rgb(stops[i+1]);
+    return [lerp(a[0],b[0],f), lerp(a[1],b[1],f), lerp(a[2],b[2],f)];
+  }
+  const DIRTY_STOPS = ['#ff7a2f','#ff5a8a','#b061ff'];
+  const CLEAN_RGB = hex2rgb('#2fe0c8');
+  const sectorColor = (d, alpha) => {
+    const dirty = mixColor(DIRTY_STOPS, d/100);
+    const c = [lerp(CLEAN_RGB[0],dirty[0],d/100), lerp(CLEAN_RGB[1],dirty[1],d/100), lerp(CLEAN_RGB[2],dirty[2],d/100)];
+    return alpha==null ? rgbStr(c) : 'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+alpha+')';
+  };
+  function sectorAngle(i){ const span = TAU/AGENTS.length; return {a0:START+i*span+GAP/2, a1:START+(i+1)*span-GAP/2, mid:START+(i+.5)*span}; }
+  function randDirt(){ return Math.round(48 + Math.random()*50); }
+  function resetDirt(){ AGENTS.forEach(a => { a.dirt = randDirt(); a.clean = 0; }); }
+
+  /* ================= state ================= */
+  let state = 'overview';       // overview | scanning | confirm | scrubbing | result
+  let selected = new Set(AGENTS.map(a=>a.id));
+  let hoverIdx = -1;
+  let mouse = {x:0,y:0};
+  let scan = {t0:0, p:0, dispSize:0, dispFiles:0};
+  let scrub = {t0:0, p:0, ids:[], orig:{}};
+  let scannedOnce = false, prevHealthPct = 0;
+  let trailOp = 0;
+  const particles = [];
+
+  /* ================= canvases ================= */
+  const disk = $('disk'), trailC = $('trail');
+  const dctx = disk.getContext('2d'), tctx = trailC.getContext('2d');
+  const SIZE = 516, DPR = Math.min(window.devicePixelRatio||1, 2);
+  [disk, trailC].forEach(c => {
+    c.width = SIZE*DPR; c.height = SIZE*DPR;
+    c.style.width = SIZE+'px'; c.style.height = SIZE+'px';
+    c.getContext('2d').setTransform(DPR,0,0,DPR,0,0);
+  });
+
+  /* ================= draw ================= */
+  function drawSweep(ctx, p, color, alpha){
+    const ang = START + p*TAU;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // trail wedge
+    ctx.beginPath();
+    ctx.moveTo(CX,CY);
+    ctx.arc(CX,CY,R_OUT+14, ang-0.85, ang);
+    ctx.closePath();
+    const tg = ctx.createRadialGradient(CX,CY,R_IN-20,CX,CY,R_OUT+14);
+    tg.addColorStop(0, 'rgba(0,0,0,0)');
+    tg.addColorStop(.55, color.replace('ALPHA', (alpha*0.06).toFixed(3)));
+    tg.addColorStop(1, color.replace('ALPHA', (alpha*0.42).toFixed(3)));
+    ctx.fillStyle = tg; ctx.fill();
+    // sweep line
+    ctx.beginPath();
+    ctx.moveTo(CX + Math.cos(ang)*(R_IN-24), CY + Math.sin(ang)*(R_IN-24));
+    ctx.lineTo(CX + Math.cos(ang)*(R_OUT+20), CY + Math.sin(ang)*(R_OUT+20));
+    ctx.strokeStyle = color.replace('ALPHA', alpha.toFixed(3));
+    ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.shadowColor = color.replace('ALPHA','0.9'); ctx.shadowBlur = 18;
+    ctx.stroke();
+    // head orb
+    ctx.beginPath();
+    ctx.arc(CX + Math.cos(ang)*(R_IN+R_OUT)/2, CY + Math.sin(ang)*(R_IN+R_OUT)/2, 4.5, 0, TAU);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = color.replace('ALPHA','1'); ctx.shadowBlur = 22; ctx.fill();
+    ctx.restore();
+  }
+
+  function drawParticles(ctx){
+    for(let i=particles.length-1;i>=0;i--){
+      const pt = particles[i];
+      pt.life -= 0.022;
+      pt.x += pt.vx; pt.y += pt.vy; pt.vx *= 0.97; pt.vy *= 0.97;
+      if(pt.life <= 0){ particles.splice(i,1); continue; }
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r*pt.life, 0, TAU);
+      ctx.fillStyle = pt.c.replace('ALPHA', (pt.life*0.85).toFixed(3));
+      ctx.fill();
+    }
+  }
+  function spawnParticles(idx, n, color){
+    const a = sectorAngle(idx);
+    for(let k=0;k<n;k++){
+      const ang = lerp(a.a0, a.a1, Math.random());
+      const rad = lerp(R_IN, R_OUT, Math.random());
+      const sp = 0.6 + Math.random()*1.8;
+      particles.push({
+        x: CX + Math.cos(ang)*rad, y: CY + Math.sin(ang)*rad,
+        vx: Math.cos(ang)*sp + (Math.random()-.5)*.7, vy: Math.sin(ang)*sp + (Math.random()-.5)*.7,
+        r: 1.2 + Math.random()*2.4, life: 1, c: color
+      });
+    }
+  }
+
+  function addTrailMark(idx, color){
+    const a = sectorAngle(idx);
+    tctx.save();
+    tctx.globalCompositeOperation = 'lighter';
+    tctx.beginPath();
+    tctx.arc(CX,CY,(R_IN+R_OUT)/2, a.a0, a.a1);
+    tctx.arc(CX,CY,(R_IN+R_OUT)/2 - 7, a.a1, a.a0, true);
+    tctx.closePath();
+    tctx.fillStyle = color.replace('ALPHA','0.20');
+    tctx.shadowColor = color.replace('ALPHA','0.8'); tctx.shadowBlur = 12;
+    tctx.fill();
+    tctx.restore();
+  }
+
+  function drawCore(ctx, health, flicker){
+    // aura
+    const pulse = 0.5 + 0.5*Math.sin(performance.now()/700);
+    const auraR = 92 + pulse*8 + health*10;
+    const aura = ctx.createRadialGradient(CX,CY,20,CX,CY,auraR);
+    const col = sectorColor(100-health, null);
+    aura.addColorStop(0, sectorColor(100-health, 0.30 + flicker*0.12));
+    aura.addColorStop(.6, sectorColor(100-health, 0.07));
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(CX,CY,auraR,0,TAU); ctx.fill();
+    // core
+    const core = ctx.createRadialGradient(CX-8,CY-10,4,CX,CY,62);
+    core.addColorStop(0, sectorColor(100-health, 0.32));
+    core.addColorStop(1, sectorColor(100-health, 0.05));
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(CX,CY,62,0,TAU); ctx.fill();
+    ctx.strokeStyle = sectorColor(100-health, 0.35); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(CX,CY,62,0,TAU); ctx.stroke();
+    // faint grime specks when dirty
+    if(health < 55){
+      ctx.save(); ctx.globalAlpha = (55-health)/55 * 0.35;
+      for(let i=0;i<26;i++){
+        const ang = (i/26)*TAU + performance.now()/9000;
+        const rad = 30 + (i%5)*6;
+        ctx.beginPath();
+        ctx.arc(CX+Math.cos(ang)*rad, CY+Math.sin(ang)*rad, 1.6, 0, TAU);
+        ctx.fillStyle = '#ff7a2f'; ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function computeHealth(){
+    const dirtyAvg = AGENTS.reduce((s,a)=>s+a.dirt*(a.size/TOTAL_SIZE),0);
+    const cleanAvg = AGENTS.reduce((s,a)=>s+a.clean*(a.size/TOTAL_SIZE),0);
+    return Math.round(clamp((cleanAvg - dirtyAvg + 100)/2, 0, 100));
+  }
+
+  function draw(){
+    const ctx = dctx;
+    ctx.clearRect(0,0,SIZE,SIZE);
+
+    drawCore(ctx, computeHealth(), state==='scanning' ? (Math.random()*0.6) : 0);
+
+    // sectors
+    for(let i=0;i<AGENTS.length;i++){
+      const a = AGENTS[i], an = sectorAngle(i);
+      const isHover = i === hoverIdx;
+      const d = clamp(a.dirt - a.clean, 0, 100);
+      const baseR = (R_IN + R_OUT)/2;
+      const rIn = baseR - (baseR-R_IN)*(1 + (isHover?0.06:0));
+      const rOut = baseR + (R_OUT-baseR)*(1 + (isHover?0.06:0));
+
+      if(d < 0.5){
+        ctx.beginPath();
+        ctx.arc(CX,CY,rOut,an.a0,an.a1); ctx.arc(CX,CY,rIn,an.a1,an.a0,true); ctx.closePath();
+        ctx.fillStyle = 'rgba(47,224,200,0.08)'; ctx.fill();
+      } else {
+        const gr = ctx.createRadialGradient(CX,CY,rIn,CX,CY,rOut);
+        gr.addColorStop(0, sectorColor(d, 0.55));
+        gr.addColorStop(0.6, sectorColor(d, 0.88));
+        gr.addColorStop(1, sectorColor(d, 0.98));
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(CX,CY,rOut,an.a0,an.a1); ctx.arc(CX,CY,rIn,an.a1,an.a0,true); ctx.closePath();
+        ctx.shadowColor = sectorColor(d, isHover?0.9:0.35); ctx.shadowBlur = isHover?30:12;
+        ctx.fill(); ctx.shadowBlur = 0;
+
+        // grime ring at inner edge
+        ctx.beginPath(); ctx.arc(CX,CY,rIn+2,an.a0,an.a1);
+        ctx.strokeStyle = sectorColor(Math.min(100,d+18), 0.5); ctx.lineWidth = 3; ctx.stroke();
+
+        // speckle
+        ctx.save();
+        ctx.beginPath(); ctx.arc(CX,CY,rOut,an.a0,an.a1); ctx.arc(CX,CY,rIn,an.a1,an.a0,true); ctx.closePath(); ctx.clip();
+        const seed = i*97;
+        for(let k=0;k<16;k++){
+          const ang = an.a0 + ((seed+k*37)%100)/100*(an.a1-an.a0);
+          const rad = rIn + ((seed+k*61)%100)/100*(rOut-rIn);
+          ctx.beginPath();
+          ctx.arc(CX+Math.cos(ang)*rad, CY+Math.sin(ang)*rad, 1 + ((k*13+i*7)%3)*0.6, 0, TAU);
+          ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill();
+        }
+        ctx.restore();
+
+        // unscanned dim
+        if(!scannedOnce){ ctx.fillStyle='rgba(10,12,18,0.55)'; ctx.beginPath(); ctx.arc(CX,CY,rOut,an.a0,an.a1); ctx.arc(CX,CY,rIn,an.a1,an.a0,true); ctx.closePath(); ctx.fill(); }
+      }
+
+      // hover highlight
+      if(isHover){
+        ctx.beginPath(); ctx.arc(CX,CY,rOut+3,an.a0,an.a1); ctx.arc(CX,CY,rIn-3,an.a1,an.a0,true); ctx.closePath();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill();
+      }
+
+      // label
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '800 15px '+getComputedStyle(document.body).fontFamily;
+      ctx.fillStyle = d < 0.5 ? '#2fe0c8' : sectorColor(d, 1);
+      ctx.shadowColor = d < 0.5 ? 'rgba(47,224,200,0.6)' : sectorColor(d, 0.5); ctx.shadowBlur = 10;
+      const lx = CX + Math.cos(an.mid)*R_LABEL, ly = CY + Math.sin(an.mid)*R_LABEL;
+      ctx.fillText(fmtSize(a.size), lx, ly-8);
+      ctx.shadowBlur = 0;
+      ctx.font = '700 10px '+getComputedStyle(document.body).fontFamily;
+      ctx.fillStyle = 'rgba(160,175,195,0.85)';
+      ctx.fillText(a.name.toUpperCase(), lx, ly+9);
+      ctx.restore();
+    }
+
+    // trail layer
+    if(trailOp > 0.01){
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = trailOp;
+      ctx.drawImage(trailC, 0, 0, SIZE, SIZE);
+      ctx.restore();
+    }
+
+    // state sweeps
+    if(state === 'scanning'){
+      drawSweep(ctx, scan.p, 'rgba(255,122,47,ALPHA)', 1);
+    } else if(state === 'scrubbing'){
+      drawSweep(ctx, scrub.p, 'rgba(47,224,200,ALPHA)', 1);
+    }
+
+    drawParticles(ctx);
+    return computeHealth();
+  }
+
+  /* ================= tooltip ================= */
+  const tooltip = $('tooltip');
+  function showTooltip(idx){
+    const a = AGENTS[idx], an = sectorAngle(idx);
+    const d = clamp(a.dirt - a.clean, 0, 100);
+    const cleaned = state === 'result';
+    const size = cleaned ? (a.size * a.clean/100) : a.size;
+    const files = cleaned ? Math.round(a.files * a.clean/100) : a.files;
+    tooltip.innerHTML =
+      '<div class="tt-head"><span class="tt-chip" style="background:'+sectorColor(d)+'"></span>'+
+      '<span class="tt-name">'+a.name+'</span>'+
+      '<span class="tt-risk '+a.risk+'">'+(a.risk==='high'?'High risk':a.risk==='med'?'Med risk':'Low risk')+'</span></div>'+
+      '<div class="tt-path">'+a.path+'</div>'+
+      '<div class="tt-grid">'+
+        '<div class="tt-cell"><div class="k">'+(cleaned?'Reclaimed':'Build-up')+'</div><div class="v" style="color:'+sectorColor(d)+'">'+fmtSize(size)+'</div></div>'+
+        '<div class="tt-cell"><div class="k">'+(cleaned?'Files removed':'Files')+'</div><div class="v">'+fmtNum(files)+'</div></div>'+
+      '</div>'+
+      '<div class="tt-bar"><i style="width:'+d+'%;background:'+(d<0.5?'linear-gradient(90deg,#2fe0c8,#5dffb0)':'linear-gradient(90deg,#ff7a2f,#b061ff)')+'"></i></div>'+
+      '<div style="font-size:10px;color:var(--ink-faint);margin-top:6px;letter-spacing:.08em;text-transform:uppercase;font-weight:700">Grime '+(cleaned?Math.round(a.clean):d)+'%</div>';
+    const lx = CX + Math.cos(an.mid)*R_LABEL + disk.getBoundingClientRect().left;
+    const ly = CY + Math.sin(an.mid)*R_LABEL + disk.getBoundingClientRect().top;
+    tooltip.style.left = clamp(lx + 16, 8, window.innerWidth - 282) + 'px';
+    tooltip.style.top  = clamp(ly - 20, 8, window.innerHeight - 200) + 'px';
+    tooltip.classList.add('show');
+  }
+  function hideTooltip(){ tooltip.classList.remove('show'); }
+
+  disk.addEventListener('mousemove', e => {
+    const r = disk.getBoundingClientRect();
+    mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+    if(!['overview','confirm','result'].includes(state)){ hoverIdx = -1; disk.style.cursor='default'; return; }
+    const dx = mouse.x - CX, dy = mouse.y - CY, dist = Math.hypot(dx,dy);
+    let idx = -1;
+    if(dist >= R_IN-6 && dist <= R_OUT+8){
+      let ang = Math.atan2(dy,dx) - START; while(ang < 0) ang += TAU;
+      idx = Math.floor(ang / (TAU/AGENTS.length));
+      if(idx >= AGENTS.length) idx = -1;
+    }
+    if(idx !== hoverIdx){ hoverIdx = idx; if(idx>=0) showTooltip(idx); else hideTooltip(); }
+    else if(idx >= 0) showTooltip(idx);
+    disk.style.cursor = idx>=0 ? 'pointer' : 'default';
+    $('footSector').innerHTML = idx>=0 ? '<span style="color:'+sectorColor(clamp(AGENTS[idx].dirt-AGENTS[idx].clean,0,100))+'">'+AGENTS[idx].name+' · '+fmtSize(AGENTS[idx].size)+'</span>' : '&nbsp;';
+  });
+  disk.addEventListener('mouseleave', () => { hoverIdx = -1; hideTooltip(); $('footSector').innerHTML='&nbsp;'; });
+
+  /* ================= side panel renders ================= */
+  const CHECK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#04211c" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+  function renderOverview(){
+    const list = $('agentList');
+    list.innerHTML = AGENTS.map((a,i) => {
+      const d = clamp(a.dirt - a.clean, 0, 100);
+      return '<div class="row" style="animation-delay:'+(i*40)+'ms">'+
+        '<button class="tgl '+(selected.has(a.id)?'on':'')+'" data-id="'+a.id+'" aria-label="toggle">'+CHECK+'</button>'+
+        '<span class="sw" style="background:'+sectorColor(d)+'"></span>'+
+        '<div style="min-width:0"><div class="nm">'+a.name+'</div><div class="pt">'+a.path+'</div></div>'+
+        '<div class="mt"><div class="sz">'+fmtSize(a.size)+'</div><div class="fc">'+fmtNum(a.files)+' files</div></div>'+
+        '<div class="bar"><i style="width:'+(a.size/MAX_SIZE*100)+'%;background:'+sectorColor(d)+'"></i></div>'+
+      '</div>';
+    }).join('');
+    list.querySelectorAll('.tgl').forEach(b => b.addEventListener('click', () => toggleAgent(b.dataset.id)));
+    const tot = AGENTS.filter(a=>selected.has(a.id)).reduce((s,a)=>s+a.size,0);
+    const tf = AGENTS.filter(a=>selected.has(a.id)).reduce((s,a)=>s+a.files,0);
+    $('totalSize').textContent = fmtSize(tot);
+    $('totalMeta').textContent = fmtNum(tf)+' files across '+selected.size+' agent'+(selected.size===1?'':'s');
+    $('btnScan').disabled = selected.size === 0;
+    $('selAll').textContent = selected.size === AGENTS.length ? 'Clear all' : 'Select all';
+    $('selAll').style.color = selected.size === AGENTS.length ? 'var(--ink-faint)' : 'var(--clean)';
+  }
+
+  function toggleAgent(id){
+    if(selected.size === AGENTS.length){ selected = new Set([id]); }
+    else if(selected.has(id)){ selected.delete(id); if(selected.size===0) selected = new Set(AGENTS.map(a=>a.id)); }
+    else selected.add(id);
+    renderOverview();
+  }
+
+  function renderResult(){
+    const list = $('resultList');
+    list.innerHTML = AGENTS.map((a,i) => {
+      const reclaimed = a.size * a.clean/100;
+      const files = Math.round(a.files * a.clean/100);
+      return '<div class="row" style="grid-template-columns:10px 1fr auto;animation-delay:'+(i*50)+'ms">'+
+        '<span class="sw" style="background:'+(a.clean>0?'var(--clean)':'#39414f')+'"></span>'+
+        '<div style="min-width:0"><div class="nm">'+a.name+(a.risk==='high'?' <span class="badge high">high risk</span>':'')+'</div><div class="pt">grime '+Math.round(a.clean)+'% scrubbed</div></div>'+
+        '<div class="mt"><div class="sz" style="color:var(--clean)">-'+fmtSize(reclaimed)+'</div><div class="fc">'+fmtNum(files)+' files</div></div>'+
+        '<div class="bar"><i style="width:'+(reclaimed/MAX_SIZE*100)+'%;background:var(--clean)"></i></div>'+
+      '</div>';
+    }).join('');
+  }
+
+  /* ================= status / readout ================= */
+  function updateReadout(pct){
+    $('roHealth').innerHTML = pct + '<small>%</small>';
+    $('roHealth').classList.toggle('clean', pct >= 70);
+    const st = $('roStatus');
+    if(pct >= 85){ st.textContent = 'Pristine — lifeform thriving'; st.className='status clean'; }
+    else if(pct >= 60){ st.textContent = 'Healthy — light residue'; st.className='status clean'; }
+    else if(pct >= 35){ st.textContent = 'Struggling — moderate grime'; st.className='status warn'; }
+    else if(pct > 0){ st.textContent = 'Critical grime'; st.className='status warn'; }
+    else { st.textContent = 'Dormant — run a scan'; st.className='status'; }
+    $('ringProg').style.strokeDashoffset = 490 * (1 - pct/100);
+    $('ringGauge').classList.toggle('warn', pct < 50);
+    $('ringGauge').style.opacity = scannedOnce ? 1 : 0;
+    $('readout').style.opacity = scannedOnce ? 1 : 0.35;
+  }
+  function updateStatus(txt, clean){
+    $('statusTxt').textContent = txt;
+    $('statusInd').classList.toggle('clean', !!clean);
+    $('titleDot').classList.toggle('clean', !!clean);
+  }
+
+  /* ================= state transitions ================= */
+  function setView(name){
+    document.querySelectorAll('.side-view').forEach(v => v.classList.toggle('active', v.id === 'view-'+name));
+  }
+
+  function startScan(){
+    if(state !== 'overview') return;
+    hideTooltip(); hoverIdx = -1;
+    scan.t0 = performance.now(); scan.p = 0; scan.dispSize = 0; scan.dispFiles = 0;
+    AGENTS.forEach(a => { a.scanned = false; a._logged = 0; });
+    $('scanLog').innerHTML = '';
+    state = 'scanning'; setView('scanning');
+    $('scanTitle').style.opacity = 1;
+    updateStatus('Scanning agent directories…', false);
+  }
+
+  function tickScan(now){
+    const raw = clamp((now - scan.t0)/4200, 0, 1);
+    scan.p = easeInOut(raw);
+    const idxFloat = scan.p * AGENTS.length;
+    let accSize = 0, accFiles = 0;
+    AGENTS.forEach((a,i) => {
+      const local = clamp(idxFloat - i, 0, 1);
+      accSize += a.size * local; accFiles += Math.round(a.files * local);
+      if(local >= 1 && !a.scanned){
+        a.scanned = true;
+        const el = document.createElement('div');
+        el.className = a.risk==='high' ? 'hot' : 'ok';
+        el.textContent = '▸ '+a.name+' — '+fmtSize(a.size)+' ('+fmtNum(a.files)+' files)';
+        $('scanLog').appendChild(el);
+        while($('scanLog').children.length > 9) $('scanLog').removeChild($('scanLog').firstChild);
+      }
+    });
+    const ease = 0.14;
+    scan.dispSize = lerp(scan.dispSize, accSize, ease);
+    scan.dispFiles = lerp(scan.dispFiles, accFiles, ease);
+    $('scanProgBar').style.width = (scan.p*100)+'%';
+    $('scanProgTxt').textContent = Math.round(scan.p*100)+'%';
+    const curIdx = Math.min(AGENTS.length-1, Math.floor(idxFloat));
+    $('scanProgAgent').textContent = AGENTS[curIdx].name;
+    $('cSize').textContent = fmtSize(scan.dispSize);
+    $('cFound').textContent = fmtNum(Math.round(scan.dispFiles));
+    if(raw >= 1){ finishScan(); }
+  }
+
+  function finishScan(){
+    state = 'confirm';
+    scannedOnce = true;
+    $('scanTitle').style.opacity = 0;
+    updateStatus('Scan complete — '+AGENTS.length+' sectors analyzed', false);
+    openConfirm();
+  }
+
+  function openConfirm(){
+    const ids = AGENTS.map(a=>a.id);
+    const list = AGENTS.flatMap(a => a.items.map(it => ({agent:a, item:it})));
+    $('modalList').innerHTML = list.map((e,i) =>
+      '<div class="mi '+(e.item[3]==='high'?'high':'')+'" style="animation-delay:'+(i*22)+'ms">'+
+        '<button class="tgl on" aria-label="toggle">'+CHECK+'</button>'+
+        '<div style="min-width:0"><div class="pth">'+e.agent.path+'/'+e.item[0].toLowerCase().replace(/[^a-z0-9]+/g,'-')+
+          (e.item[3]==='high'?'<span class="badge high">high risk</span>':'')+'</div>'+
+        '<div class="sub">'+e.agent.name+' · '+fmtNum(e.item[2])+' files</div></div>'+
+        '<div class="sz">'+fmtSize(e.item[1])+'</div>'+
+      '</div>').join('');
+    const high = list.filter(e=>e.item[3]==='high');
+    $('mfHigh').textContent = high.length;
+    $('mfCount').textContent = fmtNum(list.reduce((s,e)=>s+e.item[2],0));
+    $('modalBack').classList.add('show');
+    updateStatus('Awaiting confirmation…', false);
+  }
+  function closeConfirm(){ $('modalBack').classList.remove('show'); }
+
+  function startScrub(){
+    closeConfirm();
+    scrub.ids = AGENTS.filter(a=>selected.has(a.id)).map(a=>a.id);
+    scrub.orig = {}; scrub.ids.forEach(id => { const a = AGENTS.find(x=>x.id===id); scrub.orig[id] = a.dirt; });
+    scrub.t0 = performance.now(); scrub.p = 0;
+    AGENTS.forEach(a => { a._scrubbed = false; });
+    prevHealthPct = currentHealthPct;
+    state = 'scrubbing';
+    hideTooltip(); hoverIdx = -1;
+    $('scanTitle').textContent = 'Scrubbing sectors clean';
+    $('scanTitle').style.opacity = 1;
+    updateStatus('Scrubbing selected sectors…', false);
+  }
+
+  function tickScrub(now){
+    const raw = clamp((now - scrub.t0)/3600, 0, 1);
+    scrub.p = easeInOut(raw);
+    const idxFloat = scrub.p * scrub.ids.length;
+    scrub.ids.forEach((id, i) => {
+      const a = AGENTS.find(x=>x.id===id);
+      const local = clamp(idxFloat - i, 0, 1);
+      a.clean = scrub.orig[id] * local;
+      if(local >= 1 && !a._scrubbed){
+        a._scrubbed = true;
+        a.dirt = 0;
+        addTrailMark(AGENTS.indexOf(a), 'rgba(47,224,200,ALPHA)');
+        spawnParticles(AGENTS.indexOf(a), 22, 'rgba(47,224,200,ALPHA)');
+      }
+    });
+    if(raw >= 1){ finishScrub(); }
+  }
+
+  function finishScrub(){
+    AGENTS.forEach(a => { if(selected.has(a.id)){ a.clean = scrub.orig[a.id]; a.dirt = 0; } });
+    state = 'result'; setView('result');
+    $('scanTitle').style.opacity = 0;
+    const reclaimed = AGENTS.filter(a=>selected.has(a.id)).reduce((s,a)=>s + a.size*a.clean/100, 0);
+    const files = AGENTS.filter(a=>selected.has(a.id)).reduce((s,a)=>s + Math.round(a.files*a.clean/100), 0);
+    $('resTotal').textContent = fmtSize(reclaimed);
+    $('resMeta').textContent = fmtNum(files)+' files removed · '+scrub.ids.length+' agents scrubbed';
+    $('resHealth').innerHTML = currentHealthPct+'% <small>was '+prevHealthPct+'%</small>';
+    renderResult();
+    updateStatus('Scrub complete — '+fmtSize(reclaimed)+' reclaimed', true);
+  }
+
+  function resetAll(){
+    state = 'overview';
+    trailOp = 1;
+    AGENTS.forEach(a => { a.clean = 0; a.dirt = randDirt(); a.scanned = false; a._scrubbed = false; });
+    tctx.clearRect(0,0,SIZE,SIZE);
+    scannedOnce = false;
+    selected = new Set(AGENTS.map(a=>a.id));
+    $('scanTitle').textContent = 'Diagnostic sweep in progress';
+    setView('overview'); renderOverview();
+    updateStatus('Ready — awaiting scan', false);
+  }
+
+  /* ================= wiring ================= */
+  $('btnScan').addEventListener('click', startScan);
+  $('selAll').addEventListener('click', () => {
+    selected = selected.size === AGENTS.length ? new Set() : new Set(AGENTS.map(a=>a.id));
+    renderOverview();
+  });
+  $('btnCancel').addEventListener('click', () => { closeConfirm(); state='overview'; updateStatus('Scrub cancelled', false); });
+  $('btnConfirm').addEventListener('click', startScrub);
+  $('btnAgain').addEventListener('click', resetAll);
+  $('modalBack').addEventListener('click', e => { if(e.target === $('modalBack')){ closeConfirm(); state='overview'; updateStatus('Scrub cancelled', false); } });
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && $('modalBack').classList.contains('show')){ closeConfirm(); state='overview'; updateStatus('Scrub cancelled', false); }
+  });
+
+  /* ================= loop ================= */
+  let lastT = performance.now(), currentHealthPct = 0;
+  function frame(now){
+    const dt = now - lastT; lastT = now;
+    if(state === 'scanning') tickScan(now);
+    if(state === 'scrubbing') tickScrub(now);
+    if(trailOp > 0) trailOp = Math.max(0, trailOp - dt/9000);
+    tctx.save(); tctx.globalCompositeOperation='destination-out'; tctx.fillStyle='rgba(0,0,0,0.006)'; tctx.fillRect(0,0,SIZE,SIZE); tctx.restore();
+
+    currentHealthPct = draw();
+    if(['overview','result'].includes(state) || state==='scrubbing') updateReadout(currentHealthPct);
+    requestAnimationFrame(frame);
+  }
+
+  // init
+  resetDirt();
+  renderOverview();
+  updateReadout(0);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

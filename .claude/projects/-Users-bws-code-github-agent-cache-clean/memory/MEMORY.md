@@ -1,0 +1,2 @@
+- [Agent cache cleaner probe findings](agent-cache-cleaner-probe-findings.md) — live-verified macOS constraints + cache sizes that shaped SenseScrub
+- [Agent credentials in Keychain](agent-credentials-in-keychain.md) — Claude/Codex creds live in macOS Keychain; file-only scan misses them + native-command-first rule

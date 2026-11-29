@@ -1,0 +1,75 @@
+/*
+ * design/tokens.css — the design system's single source of truth (DESIGN.md Part I).
+ * Every component reads from these variables; no component hardcodes a color.
+ *
+ * Layering:
+ *   1. :root            — accent + mood driven by data-accent / data-mood
+ *   2. [data-theme=...] — theme palette (dawn / dusk / midnight)
+ *
+ * RISK COLORS ARE SEMANTIC AND GLOBAL: they are identical across all themes and
+ * accents, because safety meaning must never shift with personalization.
+ */
+
+/* ---------- accent (data-accent on <html>) ---------- */
+:root[data-accent="coral"]  { --acc:#ff6b5b; --acc-2:#ff9068; --acc-soft:rgba(255,107,91,.15);  --acc-glow:rgba(255,107,91,.35); }
+:root[data-accent="ocean"]  { --acc:#3ba6ff; --acc-2:#5ec5ff; --acc-soft:rgba(59,166,255,.15);  --acc-glow:rgba(59,166,255,.35); }
+:root[data-accent="forest"] { --acc:#34c77b; --acc-2:#6fe0a4; --acc-soft:rgba(52,199,123,.15);  --acc-glow:rgba(52,199,123,.35); }
+:root[data-accent="violet"] { --acc:#a06bff; --acc-2:#c496ff; --acc-soft:rgba(160,107,255,.15); --acc-glow:rgba(160,107,255,.35); }
+:root[data-accent="sakura"] { --acc:#ff6fa8; --acc-2:#ff9bc6; --acc-soft:rgba(255,111,168,.15); --acc-glow:rgba(255,111,168,.35); }
+
+/* ---------- mood (data-mood on <html>) — the organism's feeling ---------- */
+:root[data-mood="pristine"] { --mood:#3aa76d; }
+:root[data-mood="content"]  { --mood:#5cbf85; }
+:root[data-mood="uneasy"]   { --mood:#e8c44a; }
+:root[data-mood="grimy"]    { --mood:#e8954a; }
+:root[data-mood="critical"] { --mood:#e5484d; }
+
+/* ---------- risk palette: global, never themed ---------- */
+:root {
+  --prot:#9aa0a6; --sens:#e5484d; --regret:#e8954a;
+  --confirm:#007aff; --safe:#3aa76d; --unknown:#b0b4ba;
+  --prot-soft:rgba(154,160,166,.16); --sens-soft:rgba(229,72,77,.14);
+  --regret-soft:rgba(232,149,74,.16); --confirm-soft:rgba(0,122,255,.13);
+  --safe-soft:rgba(58,167,109,.15);
+
+  --r-sm:7px; --r-md:11px; --r-lg:16px; --r-xl:22px;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+}
+
+/* ---------- theme: dawn (warm paper) ---------- */
+:root[data-theme="dawn"] {
+  --bg:#f6f2ec; --bg-2:#efe9e0; --card:rgba(255,255,255,.82); --card-solid:#fffdf9;
+  --line:rgba(60,40,20,.08); --line-2:rgba(60,40,20,.14);
+  --ink:#241f1a; --ink-2:#645b50; --ink-3:#958b7d; --ink-4:#c2b8a9;
+  --hover:rgba(60,40,20,.05); --active:rgba(60,40,20,.09); --scrim:rgba(40,28,16,.22);
+  --sh-1:0 1px 2px rgba(60,40,20,.05); --sh-2:0 6px 20px rgba(60,40,20,.09); --sh-3:0 24px 60px rgba(60,40,20,.20);
+  --blob-op:.5;
+}
+
+/* ---------- theme: dusk (default, low contrast) ---------- */
+:root[data-theme="dusk"] {
+  --bg:#0e1014; --bg-2:#15181e; --card:rgba(30,34,42,.72); --card-solid:#1c2028;
+  --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.13);
+  --ink:#eceef2; --ink-2:#a3a9b3; --ink-3:#6c727d; --ink-4:#474d57;
+  --hover:rgba(255,255,255,.05); --active:rgba(255,255,255,.09); --scrim:rgba(0,0,0,.5);
+  --sh-1:0 1px 2px rgba(0,0,0,.3); --sh-2:0 6px 20px rgba(0,0,0,.4); --sh-3:0 24px 60px rgba(0,0,0,.6);
+  --blob-op:.4;
+}
+
+/* ---------- theme: midnight (OLED) ---------- */
+:root[data-theme="midnight"] {
+  --bg:#07090f; --bg-2:#0c1018; --card:rgba(18,24,36,.75); --card-solid:#121826;
+  --line:rgba(120,150,255,.09); --line-2:rgba(120,150,255,.16);
+  --ink:#e6ebf7; --ink-2:#98a3bd; --ink-3:#5f6a85; --ink-4:#3c4559;
+  --hover:rgba(120,150,255,.06); --active:rgba(120,150,255,.11); --scrim:rgba(0,0,0,.6);
+  --sh-1:0 1px 2px rgba(0,0,0,.4); --sh-2:0 6px 20px rgba(0,0,0,.5); --sh-3:0 24px 60px rgba(0,0,0,.7);
+  --blob-op:.45;
+}
+
+/* Respect the OS reduced-motion setting: kill breathing, blobs, confetti. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}

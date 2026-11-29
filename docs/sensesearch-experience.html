@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dusk" data-mood="content" data-accent="coral">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SenseScrub · 让你的 Agent 焕然一新</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   SenseScrub — an experience, not a utility.
+   The organism lives. It breathes, watches, winces, celebrates.
+   ═══════════════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --r-sm:7px;--r-md:11px;--r-lg:16px;--r-xl:22px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Segoe UI",sans-serif;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+
+  /* risk — semantic, never reused */
+  --prot:#9aa0a6; --sens:#e5484d; --regret:#e8954a;
+  --confirm:#007aff; --safe:#3aa76d; --unknown:#b0b4ba;
+
+  --prot-soft:rgba(154,160,166,.16); --sens-soft:rgba(229,72,77,.14);
+  --regret-soft:rgba(232,149,74,.16); --confirm-soft:rgba(0,122,255,.13);
+  --safe-soft:rgba(58,167,109,.15);
+}
+
+/* ══ ACCENT THEMES (personalization) ══ */
+html[data-accent="coral"]{--acc:#ff6b5b;--acc-2:#ff9068;--acc-soft:rgba(255,107,91,.15);--acc-glow:rgba(255,107,91,.35)}
+html[data-accent="ocean"]{--acc:#3ba6ff;--acc-2:#5ec5ff;--acc-soft:rgba(59,166,255,.15);--acc-glow:rgba(59,166,255,.35)}
+html[data-accent="forest"]{--acc:#34c77b;--acc-2:#6fe0a4;--acc-soft:rgba(52,199,123,.15);--acc-glow:rgba(52,199,123,.35)}
+html[data-accent="violet"]{--acc:#a06bff;--acc-2:#c496ff;--acc-soft:rgba(160,107,255,.15);--acc-glow:rgba(160,107,255,.35)}
+html[data-accent="sakura"]{--acc:#ff6fa8;--acc-2:#ff9bc6;--acc-soft:rgba(255,111,168,.15);--acc-glow:rgba(255,111,168,.35)}
+
+/* ══ MOODS (the organism's feeling) ══ */
+html[data-mood="pristine"]{--mood:#3aa76d}
+html[data-mood="content"]{--mood:#5cbf85}
+html[data-mood="uneasy"]{--mood:#e8c44a}
+html[data-mood="grimy"]{--mood:#e8954a}
+html[data-mood="critical"]{--mood:#e5484d}
+
+/* ══ THEMES ══ */
+html[data-theme="dawn"]{
+  --bg:#f6f2ec;--bg-2:#efe9e0;--card:rgba(255,255,255,.82);--card-solid:#fffdf9;
+  --line:rgba(60,40,20,.08);--line-2:rgba(60,40,20,.14);
+  --ink:#241f1a;--ink-2:#645b50;--ink-3:#958b7d;--ink-4:#c2b8a9;
+  --hover:rgba(60,40,20,.05);--active:rgba(60,40,20,.09);
+  --scrim:rgba(40,28,16,.22);
+  --sh-1:0 1px 2px rgba(60,40,20,.05);--sh-2:0 6px 20px rgba(60,40,20,.09);--sh-3:0 24px 60px rgba(60,40,20,.20);
+  --blob-op:.5;
+}
+html[data-theme="dusk"]{
+  --bg:#0e1014;--bg-2:#15181e;--card:rgba(30,34,42,.72);--card-solid:#1c2028;
+  --line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.13);
+  --ink:#eceef2;--ink-2:#a3a9b3;--ink-3:#6c727d;--ink-4:#474d57;
+  --hover:rgba(255,255,255,.05);--active:rgba(255,255,255,.09);
+  --scrim:rgba(0,0,0,.5);
+  --sh-1:0 1px 2px rgba(0,0,0,.3);--sh-2:0 6px 20px rgba(0,0,0,.4);--sh-3:0 24px 60px rgba(0,0,0,.6);
+  --blob-op:.4;
+}
+html[data-theme="midnight"]{
+  --bg:#07090f;--bg-2:#0c1018;--card:rgba(18,24,36,.75);--card-solid:#121826;
+  --line:rgba(120,150,255,.09);--line-2:rgba(120,150,255,.16);
+  --ink:#e6ebf7;--ink-2:#98a3bd;--ink-3:#5f6a85;--ink-4:#3c4559;
+  --hover:rgba(120,150,255,.06);--active:rgba(120,150,255,.11);
+  --scrim:rgba(0,0,0,.6);
+  --sh-1:0 1px 2px rgba(0,0,0,.4);--sh-2:0 6px 20px rgba(0,0,0,.5);--sh-3:0 24px 60px rgba(0,0,0,.7);
+  --blob-op:.45;
+}
+
+html,body{height:100%;font-family:var(--font);color:var(--ink);
+  background:var(--bg);overflow:hidden;font-size:13.5px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;transition:background .5s var(--ease)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:inherit}
+::selection{background:var(--acc-soft)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--ink-4);border-radius:6px;
+  border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--ink-3);border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ambient blobs */
+.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.ambient i{position:absolute;border-radius:50%;filter:blur(90px);opacity:var(--blob-op);
+  transition:background 1s var(--ease)}
+.ambient i:nth-child(1){width:520px;height:520px;background:var(--acc);top:-160px;left:-120px;animation:drift1 24s ease-in-out infinite}
+.ambient i:nth-child(2){width:440px;height:440px;background:var(--mood);bottom:-140px;right:-100px;animation:drift2 30s ease-in-out infinite}
+.ambient i:nth-child(3){width:380px;height:380px;background:var(--acc-2);top:40%;left:55%;opacity:calc(var(--blob-op)*.5);animation:drift3 36s ease-in-out infinite}
+@keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(60px,40px) scale(1.1)}}
+@keyframes drift2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-50px,-30px) scale(1.15)}}
+@keyframes drift3{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-40px,50px) scale(.9)}}
+
+/* ═══════════════════════════════════════════════════════════════
+   APP SHELL
+   ═══════════════════════════════════════════════════════════════ */
+.app{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh}
+
+.titlebar{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:14px;
+  padding:0 14px 0 18px;-webkit-app-region:drag;user-select:none;
+  border-bottom:1px solid var(--line)}
+.tl{display:flex;gap:8px;-webkit-app-region:no-drag}
+.tl span{width:12px;height:12px;border-radius:50%}
+.tl .c{background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.tl .m{background:#febc2e;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.tl .r{background:#28c840;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px;letter-spacing:-.02em}
+.brand-mark{width:24px;height:24px;position:relative}
+.brand-mark svg{width:100%;height:100%;color:var(--acc)}
+
+.cmdk{margin-left:6px;display:flex;align-items:center;gap:8px;padding:6px 12px;
+  border-radius:8px;background:var(--hover);border:1px solid var(--line);
+  color:var(--ink-3);font-size:12px;width:220px;transition:all .2s var(--ease);
+  -webkit-app-region:no-drag}
+.cmdk:hover{background:var(--active);border-color:var(--line-2);color:var(--ink-2)}
+.cmdk kbd{margin-left:auto;font:600 10.5px var(--mono);background:var(--card-solid);
+  padding:1px 5px;border-radius:4px;border:1px solid var(--line-2);color:var(--ink-3)}
+.cmdk svg{width:13px;height:13px}
+
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:6px;-webkit-app-region:no-drag}
+.theme-picker{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--hover);border:1px solid var(--line)}
+.theme-picker button{width:20px;height:20px;border-radius:6px;border:2px solid transparent;transition:all .2s var(--spring)}
+.theme-picker button.on{border-color:var(--acc);transform:scale(1.1)}
+.theme-picker .t-dawn{background:linear-gradient(135deg,#f6e7d3,#e8d4b8)}
+.theme-picker .t-dusk{background:linear-gradient(135deg,#2a3040,#0e1014)}
+.theme-picker .t-midnight{background:linear-gradient(135deg,#1a2340,#07090f)}
+.accent-picker{display:flex;gap:5px;align-items:center;padding:0 8px}
+.accent-picker button{width:14px;height:14px;border-radius:50%;border:2px solid transparent;transition:all .2s var(--spring)}
+.accent-picker button.on{border-color:var(--ink);transform:scale(1.25)}
+.icon-btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
+  color:var(--ink-2);transition:all .2s var(--ease)}
+.icon-btn:hover{background:var(--hover);color:var(--ink)}
+.icon-btn svg{width:16px;height:16px}
+
+.body{display:flex;flex:1;overflow:hidden}
+
+/* ═══════════════════════════════════════════════════════════════
+   SIDEBAR
+   ═══════════════════════════════════════════════════════════════ */
+.sidebar{width:224px;flex:0 0 224px;padding:16px 12px;display:flex;flex-direction:column;
+  gap:20px;overflow-y:auto;border-right:1px solid var(--line)}
+
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;
+  font-size:13px;font-weight:550;color:var(--ink-2);transition:all .22s var(--ease);
+  position:relative;overflow:hidden;width:100%;text-align:left}
+.nav button::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:3px;height:0;border-radius:3px;background:var(--acc);transition:height .25s var(--spring)}
+.nav button:hover{background:var(--hover);color:var(--ink);transform:translateX(2px)}
+.nav button.on{background:var(--acc-soft);color:var(--acc);font-weight:650}
+.nav button.on::before{height:16px}
+.nav button svg{width:16px;height:16px;flex:0 0 16px;opacity:.9}
+.nav .badge{margin-left:auto;font-size:10.5px;font-weight:700;padding:2px 8px;
+  border-radius:20px;background:var(--active);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.nav button.on .badge{background:var(--acc);color:#fff}
+
+.sb-h{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;
+  color:var(--ink-3);padding:0 12px 4px}
+
+/* agent list */
+.agents-mini{display:flex;flex-direction:column;gap:3px}
+.agm{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;
+  cursor:pointer;transition:all .2s var(--ease);width:100%;text-align:left}
+.agm:hover{background:var(--hover)}
+.agm.on{background:var(--acc-soft)}
+.agm-av{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+  font-size:10px;font-weight:800;color:#fff;flex:0 0 24px;
+  box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.agm-n{flex:1;font-size:12.5px;font-weight:550;min-width:0;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.agm.on .agm-n{color:var(--acc)}
+.agm-s{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums;font-weight:600}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--safe);flex:0 0 8px;position:relative}
+.pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+  border:2px solid var(--safe);animation:ping 2s var(--ease) infinite}
+@keyframes ping{0%{transform:scale(.5);opacity:.8}100%{transform:scale(1.6);opacity:0}}
+
+/* ═══════════════════════════════════════════════════════════════
+   ORGANISM (the living health card)
+   ═══════════════════════════════════════════════════════════════ */
+.organism{margin:16px 8px 0;padding:18px 14px;border-radius:var(--r-lg);
+  background:var(--card);border:1px solid var(--line);backdrop-filter:blur(20px);
+  box-shadow:var(--sh-1);text-align:center;position:relative;overflow:hidden}
+.org-stage{width:120px;height:120px;margin:0 auto 10px;position:relative;cursor:pointer}
+.org-body{width:100%;height:100%;transition:filter .3s}
+.org-eye{animation:blink 4.5s var(--ease) infinite;transform-origin:center}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.05)}}
+.org-breathe{animation:breathe 3.6s var(--ease) infinite;transform-origin:center}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.org-stage:hover .org-breathe{animation-duration:1.8s}
+.org-halo{position:absolute;inset:-12px;border-radius:50%;
+  background:radial-gradient(circle,var(--mood) 0%,transparent 70%);opacity:.25;
+  animation:halo 3.6s var(--ease) infinite}
+@keyframes halo{0%,100%{transform:scale(.9);opacity:.2}50%{transform:scale(1.1);opacity:.35}}
+
+.org-h{font-size:15px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+  color:var(--mood);transition:color .5s}
+.org-lbl{font-size:10.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;font-weight:700;margin-top:2px}
+.org-msg{font-size:11.5px;color:var(--ink-2);margin-top:8px;line-height:1.4;min-height:32px;
+  transition:opacity .3s}
+.org-bar{height:6px;border-radius:6px;background:var(--active);overflow:hidden;margin-top:10px}
+.org-bar i{display:block;height:100%;border-radius:6px;background:var(--mood);
+  transition:width .8s var(--ease),background .5s;position:relative}
+.org-bar i::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
+  animation:shimmer 2s var(--ease) infinite}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+/* ═══════════════════════════════════════════════════════════════
+   MAIN
+   ═══════════════════════════════════════════════════════════════ */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.view{display:none;flex:1;overflow-y:auto;padding:26px 30px 120px;animation:viewIn .4s var(--ease)}
+.view.on{display:block}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* page header */
+.ph{display:flex;align-items:flex-end;gap:16px;margin-bottom:22px}
+.ph-t h1{font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.ph-t p{font-size:13px;color:var(--ink-2);margin-top:5px}
+.ph-a{margin-left:auto;display:flex;gap:8px}
+
+/* hero organism banner */
+.hero{display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;
+  padding:24px 28px;border-radius:var(--r-xl);margin-bottom:20px;
+  background:var(--card);border:1px solid var(--line);backdrop-filter:blur(20px);
+  box-shadow:var(--sh-2);position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 20% 50%,var(--acc-soft),transparent 55%);pointer-events:none}
+.hero-stage{width:140px;height:140px;position:relative;cursor:pointer;flex:0 0 140px}
+.hero-stage .org-halo{inset:-16px}
+.hero-stats{position:relative}
+.hero-stats h2{font-size:22px;font-weight:800;letter-spacing:-.03em;display:flex;align-items:center;gap:10px}
+.hero-stats .say{font-size:13.5px;color:var(--ink-2);margin-top:6px;max-width:480px;line-height:1.5}
+
+.stats{display:flex;gap:14px;margin-top:18px}
+.stat{padding:12px 16px;border-radius:var(--r-md);background:var(--bg-2);
+  border:1px solid var(--line);min-width:110px;transition:all .25s var(--ease);cursor:default}
+.stat:hover{transform:translateY(-3px);box-shadow:var(--sh-2);border-color:var(--line-2)}
+.stat .v{font-size:21px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:11px;color:var(--ink-3);margin-top:2px;font-weight:550}
+.stat.safe .v{color:var(--safe)} .stat.warn .v{color:var(--regret)} .stat.acc .v{color:var(--acc)}
+
+/* buttons */
+.btn{padding:9px 16px;border-radius:10px;font-size:13px;font-weight:650;
+  transition:all .22s var(--ease);display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.btn svg{width:15px;height:15px}
+.btn-p{background:var(--acc);color:#fff;box-shadow:0 4px 14px var(--acc-glow)}
+.btn-p:hover{transform:translateY(-2px);box-shadow:0 8px 24px var(--acc-glow);filter:brightness(1.06)}
+.btn-p:active{transform:translateY(0) scale(.97)}
+.btn-g{background:var(--card-solid);border:1px solid var(--line-2);color:var(--ink-2)}
+.btn-g:hover{border-color:var(--ink-3);color:var(--ink);transform:translateY(-1px)}
+.btn-d{background:var(--sens);color:#fff;box-shadow:0 4px 14px rgba(229,72,77,.35)}
+.btn-d:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important;box-shadow:none!important;filter:none!important}
+.btn-sm{padding:6px 12px;font-size:12px;border-radius:8px}
+
+/* ═══════════════════════════════════════════════════════════════
+   AGENT CARDS
+   ═══════════════════════════════════════════════════════════════ */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px;margin-bottom:24px}
+.acard{padding:18px;border-radius:var(--r-lg);background:var(--card);border:1px solid var(--line);
+  backdrop-filter:blur(20px);box-shadow:var(--sh-1);transition:all .3s var(--ease);
+  cursor:pointer;position:relative;overflow:hidden}
+.acard::after{content:"";position:absolute;top:0;left:0;right:0;height:3px;
+  background:var(--c,var(--acc));transform:scaleX(0);transform-origin:left;
+  transition:transform .35s var(--ease)}
+.acard:hover{transform:translateY(-4px);box-shadow:var(--sh-2);border-color:var(--line-2)}
+.acard:hover::after{transform:scaleX(1)}
+.acard.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft),var(--sh-2)}
+.acard.on::after{transform:scaleX(1)}
+.acard.running .acard-av::after{content:"";position:absolute;inset:-3px;border-radius:11px;
+  border:2px solid var(--safe);animation:ping 2.4s var(--ease) infinite}
+.acard-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.acard-av{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  font-size:15px;font-weight:800;color:#fff;flex:0 0 38px;position:relative;
+  box-shadow:0 3px 10px rgba(0,0,0,.18)}
+.acard-n{font-size:14.5px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.acard-p{font-size:11px;color:var(--ink-3);margin-top:2px;font-family:var(--mono)}
+.acard-v{text-align:right;margin-left:auto}
+.acard-v .v{font-size:18px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.acard-v .u{font-size:10.5px;color:var(--ink-3);margin-top:1px}
+
+.stackbar{height:8px;border-radius:8px;background:var(--active);overflow:hidden;display:flex;gap:2px;margin-bottom:11px}
+.stackbar i{height:100%;transition:flex 0.6s var(--ease);position:relative;cursor:pointer}
+.stackbar i:hover{filter:brightness(1.2);transform:scaleY(1.25)}
+.stackbar i:first-child{border-radius:8px 0 0 8px}.stackbar i:last-child{border-radius:0 8px 8px 0}
+
+.legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:10.5px;color:var(--ink-3);margin-bottom:12px}
+.legend span{display:flex;align-items:center;gap:5px;transition:opacity .2s;cursor:pointer}
+.legend span:hover{opacity:.6}
+.legend b{width:8px;height:8px;border-radius:3px;font-weight:400}
+.acard-f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;
+  padding-top:12px;border-top:1px solid var(--line)}
+
+.chip{font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;
+  display:inline-flex;align-items:center;gap:5px}
+.chip-run{background:var(--safe-soft);color:var(--safe)}
+.chip-run i{width:5px;height:5px;border-radius:50%;background:var(--safe)}
+.chip-orphan{background:var(--regret-soft);color:var(--regret)}
+.chip-lock{background:var(--prot-soft);color:var(--prot)}
+
+/* ═══════════════════════════════════════════════════════════════
+   TABLE / DETAILS
+   ═══════════════════════════════════════════════════════════════ */
+.card{border-radius:var(--r-lg);background:var(--card);border:1px solid var(--line);
+  backdrop-filter:blur(20px);box-shadow:var(--sh-1);overflow:hidden;margin-bottom:18px}
+.card-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.card-h h2{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.card-h .sub{font-size:12px;color:var(--ink-3)}
+.card-h .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+
+.filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fc{font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;
+  border:1px solid var(--line-2);color:var(--ink-2);background:var(--card-solid);
+  transition:all .2s var(--ease);display:flex;align-items:center;gap:6px}
+.fc:hover{border-color:var(--ink-3);color:var(--ink);transform:translateY(-1px)}
+.fc.on{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 3px 10px var(--acc-glow)}
+.fc .dot{width:8px;height:8px;border-radius:50%}
+.fsep{width:1px;height:18px;background:var(--line-2);margin:0 3px}
+
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:10.5px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--ink-3);padding:11px 16px;border-bottom:1px solid var(--line);
+  background:var(--bg-2);position:sticky;top:0;z-index:2;white-space:nowrap}
+.tbl td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle;
+  transition:background .15s}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tbody tr{transition:background .15s}
+.tbl tbody tr:hover{background:var(--hover)}
+.tbl tbody tr.dis td{opacity:.45}
+.tbl tbody tr.dis .cb{background:var(--active);border-color:var(--line-2)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12.5px;font-weight:600}
+.tbl .path{font-family:var(--mono);font-size:12px;color:var(--ink-2);word-break:break-all}
+.tbl .path b{color:var(--ink);font-weight:600}
+
+.cb{width:17px;height:17px;border-radius:5px;border:2px solid var(--line-2);
+  background:var(--card-solid);cursor:pointer;display:grid;place-items:center;
+  transition:all .2s var(--spring);flex:0 0 17px}
+.cb:hover{border-color:var(--acc);transform:scale(1.12)}
+.cb.on{background:var(--acc);border-color:var(--acc)}
+.cb.lock{background:var(--active);border-color:var(--line-2);cursor:not-allowed}
+.cb svg{width:10px;height:10px;stroke:#fff;stroke-width:3.5;fill:none;opacity:0;transition:opacity .15s}
+.cb.on svg{opacity:1}
+.cb.lock svg{opacity:1;stroke:var(--ink-4)}
+
+.risk{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;
+  padding:3px 9px;border-radius:7px;white-space:nowrap}
+.risk i{width:7px;height:7px;border-radius:50%}
+.r-safe{background:var(--safe-soft);color:var(--safe)}
+.r-sens{background:var(--sens-soft);color:var(--sens)}
+.r-reg{background:var(--regret-soft);color:var(--regret)}
+.r-conf{background:var(--confirm-soft);color:var(--confirm)}
+.r-prot{background:var(--prot-soft);color:var(--prot)}
+.r-unk{background:rgba(176,180,186,.16);color:var(--unknown)}
+
+.kind{font-size:11px;font-weight:700;color:var(--ink-2);padding:3px 9px;border-radius:7px;background:var(--active);white-space:nowrap}
+.atag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--ink)}
+.atag i{width:9px;height:9px;border-radius:3px}
+.age,.reuse{font-size:12px;color:var(--ink-2);white-space:nowrap}
+.reuse b{color:var(--regret);font-weight:700}
+
+/* age slider */
+.slider-wrap{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--bg-2);border-bottom:1px solid var(--line)}
+.slider-wrap label{font-size:12px;color:var(--ink-2);font-weight:600;white-space:nowrap}
+.slider{flex:1;-webkit-appearance:none;height:6px;border-radius:6px;background:var(--active);outline:none}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+  background:var(--acc);cursor:pointer;box-shadow:0 2px 8px var(--acc-glow);transition:transform .2s var(--spring)}
+.slider::-webkit-slider-thumb:hover{transform:scale(1.2)}
+.slider-marks{display:flex;justify-content:space-between;font-size:10px;color:var(--ink-4);margin-top:4px}
+.slider-out{font-size:12.5px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:120px;text-align:right}
+
+/* ═══════════════════════════════════════════════════════════════
+   STICKY ACTION BAR
+   ═══════════════════════════════════════════════════════════════ */
+.abar{position:fixed;bottom:0;left:224px;right:0;z-index:50;
+  padding:14px 30px;display:flex;align-items:center;gap:18px;
+  background:var(--card-solid);border-top:1px solid var(--line-2);
+  backdrop-filter:blur(24px);box-shadow:0 -8px 32px var(--scrim);
+  transform:translateY(120%);transition:transform .4s var(--spring)}
+.abar.show{transform:translateY(0)}
+.ab-info{display:flex;align-items:baseline;gap:9px}
+.ab-info .lbl{font-size:12.5px;color:var(--ink-3);font-weight:600}
+.ab-info .val{font-size:22px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--acc)}
+.ab-info .cnt{font-size:12.5px;color:var(--ink-2)}
+.ab-brk{display:flex;gap:14px;font-size:12px;color:var(--ink-2);font-weight:600}
+.ab-brk span{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.ab-brk b{width:8px;height:8px;border-radius:50%}
+.ab-right{margin-left:auto;display:flex;gap:9px;align-items:center}
+.trashn{font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.trashn svg{width:14px;height:14px;color:var(--safe)}
+
+/* ═══════════════════════════════════════════════════════════════
+   MODAL / CONFIRM
+   ═══════════════════════════════════════════════════════════════ */
+.ov{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);
+  display:grid;place-items:center;z-index:100;opacity:0;pointer-events:none;transition:opacity .3s}
+.ov.show{opacity:1;pointer-events:auto}
+.modal{width:580px;max-height:82vh;background:var(--card-solid);border-radius:var(--r-xl);
+  box-shadow:var(--sh-3);border:1px solid var(--line-2);display:flex;flex-direction:column;
+  overflow:hidden;transform:scale(.94) translateY(20px);transition:transform .35s var(--spring)}
+.ov.show .modal{transform:none}
+.modal-h{padding:22px 24px 18px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:14px}
+.modal-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+  background:var(--safe-soft);color:var(--safe);flex:0 0 40px}
+.modal-ico svg{width:20px;height:20px}
+.modal-h h3{font-size:18px;font-weight:800;letter-spacing:-.02em}
+.modal-h p{font-size:12.5px;color:var(--ink-2);margin-top:4px}
+.modal-b{flex:1;overflow-y:auto;padding:18px 24px}
+.grp{margin-bottom:18px}
+.grp-t{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
+  margin-bottom:9px;display:flex;align-items:center;gap:7px}
+.grp-t .cnt{margin-left:auto;font-size:11px;font-weight:600;color:var(--ink-3)}
+.grp ul{list-style:none;display:flex;flex-direction:column;gap:5px}
+.grp li{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);padding:7px 10px;
+  border-radius:7px;background:var(--bg-2);word-break:break-all;display:flex;gap:10px;
+  transition:all .15s}
+.grp li:hover{background:var(--active)}
+.grp li .n{color:var(--ink-4);flex:0 0 16px;text-align:right;font-weight:700}
+.modal-f{padding:16px 24px;border-top:1px solid var(--line);background:var(--bg-2);
+  display:flex;align-items:center;gap:12px}
+.modal-f .note{font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:7px;flex:1;font-weight:550}
+.modal-f .note svg{width:16px;height:16px;color:var(--safe)}
+
+/* ═══════════════════════════════════════════════════════════════
+   TOAST / CONFETTI
+   ═══════════════════════════════════════════════════════════════ */
+.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%) translateY(24px) scale(.94);
+  background:var(--ink);color:var(--bg);padding:13px 22px;border-radius:12px;
+  font-size:13px;font-weight:650;box-shadow:var(--sh-3);opacity:0;transition:all .35s var(--spring);
+  pointer-events:none;z-index:200;display:flex;align-items:center;gap:10px}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+.toast svg{width:17px;height:17px;color:var(--safe)}
+
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:150;overflow:hidden}
+.confetti i{position:absolute;width:9px;height:9px;border-radius:2px;top:-20px;animation:fall 2.6s var(--ease) forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* ═══════════════════════════════════════════════════════════════
+   ADVISOR
+   ═══════════════════════════════════════════════════════════════ */
+.adv{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:18px}
+.adv-c{padding:22px;border-radius:var(--r-lg);background:var(--card);border:1px solid var(--line);
+  backdrop-filter:blur(20px);box-shadow:var(--sh-1)}
+.adv-c h3{font-size:16px;font-weight:800;margin-bottom:5px;letter-spacing:-.02em;display:flex;align-items:center;gap:9px}
+.adv-c .desc{font-size:12.5px;color:var(--ink-2);margin-bottom:16px;line-height:1.5}
+.adv-r{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid var(--line);
+  transition:all .2s var(--ease)}
+.adv-r:hover{padding-left:6px}
+.adv-r:last-child{border-bottom:0}
+.adv-i{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:0 0 34px}
+.adv-i svg{width:17px;height:17px}
+.adv-t{flex:1;min-width:0}
+.adv-t .t{font-size:13px;font-weight:700;margin-bottom:2px}
+.adv-t .d{font-size:11.5px;color:var(--ink-3);line-height:1.45}
+.adv-v{text-align:right;flex:0 0 auto}
+.adv-v .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.adv-v .u{font-size:10.5px;color:var(--ink-3)}
+
+/* history */
+.hist{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);transition:background .15s}
+.hist:hover{background:var(--hover)}
+.hist:last-child{border-bottom:0}
+.hist-d{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;flex:0 0 120px;font-weight:600}
+.hist-x{flex:1;font-size:13px;font-weight:600}
+.hist-x .a{color:var(--ink-3);font-size:11.5px;margin-top:2px;font-weight:500}
+.hist-s{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.hist-u{font-size:12px;color:var(--acc);font-weight:700;padding:6px 12px;border-radius:8px;transition:all .2s var(--ease)}
+.hist-u:hover{background:var(--acc-soft);transform:translateY(-1px)}
+.hist-u.x{color:var(--ink-4);cursor:default}
+.hist-u.x:hover{background:none;transform:none}
+
+.empty{text-align:center;padding:60px 24px;color:var(--ink-3)}
+.empty svg{width:48px;height:48px;color:var(--ink-4);margin-bottom:14px}
+.empty .t{font-size:16px;font-weight:700;color:var(--ink-2);margin-bottom:6px}
+.empty .d{font-size:13px}
+
+.hide{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- ambient background blobs -->
+<div class="ambient"><i></i><i></i><i></i></div>
+
+<div class="app">
+
+  <!-- ═══════════ TITLEBAR ═══════════ -->
+  <header class="titlebar">
+    <div class="tl"><span class="c"></span><span class="m"></span><span class="r"></span></div>
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5" opacity=".45"/>
+        </svg>
+      </span>
+      SenseScrub
+    </div>
+    <button class="cmdk" onclick="alert('⌘K 命令面板 — 扫描 / 清理 / 切 agent / 切主题，全部键盘可达')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      搜索或运行命令…
+      <kbd>⌘K</kbd>
+    </button>
+    <div class="tb-right">
+      <div class="theme-picker">
+        <button class="t-dawn" data-set-theme="dawn" title="Dawn"></button>
+        <button class="t-dusk on" data-set-theme="dusk" title="Dusk"></button>
+        <button class="t-midnight" data-set-theme="midnight" title="Midnight"></button>
+      </div>
+      <div class="accent-picker">
+        <button style="background:#ff6b5b" data-set-accent="coral" class="on" title="Coral"></button>
+        <button style="background:#3ba6ff" data-set-accent="ocean" title="Ocean"></button>
+        <button style="background:#34c77b" data-set-accent="forest" title="Forest"></button>
+        <button style="background:#a06bff" data-set-accent="violet" title="Violet"></button>
+        <button style="background:#ff6fa8" data-set-accent="sakura" title="Sakura"></button>
+      </div>
+      <button class="icon-btn" title="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <!-- ═══════════ SIDEBAR ═══════════ -->
+    <aside class="sidebar">
+      <nav class="nav">
+        <button class="on" data-go="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+          首页
+        </button>
+        <button data-go="agents">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M12 7V4M8 4h8"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
+          Agent <span class="badge">6</span>
+        </button>
+        <button data-go="details">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+          缓存明细
+        </button>
+        <button data-go="advisor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+          清理建议 <span class="badge">9</span>
+        </button>
+        <button data-go="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          历史
+        </button>
+      </nav>
+
+      <div>
+        <div class="sb-h">已识别 · 6</div>
+        <div class="agents-mini" id="agmList"></div>
+      </div>
+
+      <!-- the sidebar organism -->
+      <div class="organism">
+        <div class="org-stage" onclick="petOrganism(this)">
+          <div class="org-halo"></div>
+          <svg class="org-body" viewBox="0 0 120 120" id="orgSvg2">
+            <g class="org-breathe">
+              <ellipse cx="60" cy="64" rx="40" ry="42" fill="var(--mood)" opacity=".9"/>
+              <ellipse cx="60" cy="64" rx="40" ry="42" fill="url(#g2)" opacity=".5"/>
+              <circle cx="46" cy="58" r="6" fill="#fff" opacity=".95"/>
+              <circle cx="74" cy="58" r="6" fill="#fff" opacity=".95"/>
+              <circle cx="46" cy="58" r="3" fill="var(--ink)"><animate attributeName="cy" values="58;60;58" dur="3.6s" repeatCount="indefinite"/></circle>
+              <circle cx="74" cy="58" r="3" fill="var(--ink)"><animate attributeName="cy" values="58;60;58" dur="3.6s" repeatCount="indefinite"/></circle>
+              <path d="M50 76 Q60 84 70 76" stroke="var(--ink)" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7"/>
+            </g>
+            <defs><radialGradient id="g2" cx="35%" cy="30%"><stop offset="0%" stop-color="#fff" stop-opacity=".55"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+          </svg>
+        </div>
+        <div class="org-h" id="orgH2">72%</div>
+        <div class="org-lbl">生命体健康</div>
+        <div class="org-bar"><i style="width:72%"></i></div>
+        <div class="org-msg" id="orgMsg2">我还算干净，但 Codex 那边有点味道了…</div>
+      </div>
+    </aside>
+
+    <!-- ═══════════ MAIN ═══════════ -->
+    <main class="main">
+
+      <!-- ── HOME ── -->
+      <section class="view on" data-view="home">
+        <div class="hero">
+          <div class="hero-stage" onclick="petOrganism(this)">
+            <div class="org-halo"></div>
+            <svg class="org-body" viewBox="0 0 120 120">
+              <g class="org-breathe">
+                <ellipse cx="60" cy="64" rx="42" ry="44" fill="var(--mood)" opacity=".92"/>
+                <ellipse cx="60" cy="64" rx="42" ry="44" fill="url(#g3)" opacity=".55"/>
+                <circle cx="45" cy="57" r="7" fill="#fff" opacity=".95"/>
+                <circle cx="75" cy="57" r="7" fill="#fff" opacity=".95"/>
+                <circle cx="45" cy="57" r="3.4" fill="var(--ink)"><animate attributeName="cy" values="57;59.5;57" dur="3.6s" repeatCount="indefinite"/></circle>
+                <circle cx="75" cy="57" r="3.4" fill="var(--ink)"><animate attributeName="cy" values="57;59.5;57" dur="3.6s" repeatCount="indefinite"/></circle>
+                <path d="M49 77 Q60 86 71 77" stroke="var(--ink)" stroke-width="2.8" fill="none" stroke-linecap="round" opacity=".7"/>
+                <circle cx="30" cy="74" r="4" fill="var(--mood)" opacity=".6"><animate attributeName="cy" values="74;70;74" dur="2.4s" repeatCount="indefinite"/></circle>
+                <circle cx="90" cy="74" r="4" fill="var(--mood)" opacity=".6"><animate attributeName="cy" values="74;70;74" dur="2.8s" repeatCount="indefinite"/></circle>
+              </g>
+              <defs><radialGradient id="g3" cx="35%" cy="30%"><stop offset="0%" stop-color="#fff" stop-opacity=".6"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+            </svg>
+          </div>
+          <div class="hero-stats">
+            <h2>嗨，我是你的磁盘生命体 <span id="moodWord" style="font-size:15px;color:var(--mood);font-weight:700">— 还算舒坦</span></h2>
+            <p class="say" id="heroSay">6 个 AI agent 的缓存正悄悄堆积。<b>1.86 GB</b> 是纯垃圾，点一下我就能吐个干净；会话记录我会先帮你归档，绝不偷偷删。</p>
+            <div class="stats">
+              <div class="stat acc"><div class="v">2.48 GB</div><div class="l">总累积</div></div>
+              <div class="stat safe"><div class="v">1.86 GB</div><div class="l">🟢 可安全回收</div></div>
+              <div class="stat warn"><div class="v">618 MB</div><div class="l">需谨慎 · 建议归档</div></div>
+              <div class="stat"><div class="v">6</div><div class="l">已识别 agent</div></div>
+            </div>
+          </div>
+          <div class="ph-a" style="flex-direction:column;gap:8px">
+            <button class="btn btn-p" onclick="startScan()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+              重新扫描
+            </button>
+            <button class="btn btn-g" onclick="go('advisor')">查看建议</button>
+          </div>
+        </div>
+
+        <div class="ph">
+          <div class="ph-t">
+            <h1>谁在吃你的磁盘</h1>
+            <p>点开任一 agent 看它的数据构成 · 堆叠条按风险分段 · 可点击分段</p>
+          </div>
+        </div>
+        <div class="grid" id="homeCards"></div>
+      </section>
+
+      <!-- ── AGENTS ── -->
+      <section class="view" data-view="agents">
+        <div class="ph">
+          <div class="ph-t">
+            <h1>按 Agent 清理</h1>
+            <p>选中某个 agent，下方列出它的组件 · 运行中的 agent 会自动锁定保护</p>
+          </div>
+          <div class="ph-a">
+            <button class="btn btn-g btn-sm on">全部 6</button>
+            <button class="btn btn-g btn-sm">已安装</button>
+            <button class="btn btn-g btn-sm">孤儿 1</button>
+          </div>
+        </div>
+        <div class="grid" id="agCards"></div>
+        <div class="card">
+          <div class="card-h">
+            <h2 id="agTitle">Codex 的组件</h2>
+            <span class="sub chip chip-run" id="agStatus"><i></i>运行中 · 已锁定保护</span>
+            <div class="right"><button class="btn btn-g btn-sm">仅清理 🟢 项</button></div>
+          </div>
+          <table class="tbl">
+            <thead><tr><th style="width:40px"></th><th>类型</th><th>路径</th><th class="num">体积</th><th class="num">文件</th><th>安全分级</th><th>说明</th></tr></thead>
+            <tbody id="agBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── DETAILS ── -->
+      <section class="view" data-view="details">
+        <div class="ph">
+          <div class="ph-t">
+            <h1>缓存明细</h1>
+            <p>按安全分级智能预选 · ⛔ 保护项锁死 · 拖动保留期滑块实时重算</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <div class="filters">
+              <button class="fc on">全部 Agent</button>
+              <button class="fc">Claude</button>
+              <button class="fc">Codex</button>
+              <button class="fc">Cursor</button>
+              <span class="fsep"></span>
+              <button class="fc on"><i class="dot" style="background:var(--safe)"></i>🟢安全</button>
+              <button class="fc"><i class="dot" style="background:var(--confirm)"></i>🟠待确认</button>
+              <button class="fc"><i class="dot" style="background:var(--regret)"></i>🟡可再生</button>
+              <button class="fc"><i class="dot" style="background:var(--sens)"></i>🔴敏感</button>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <label>保留期</label>
+            <input type="range" class="slider" id="ageSlider" min="0" max="5" value="2" oninput="onAge(this.value)">
+            <div>
+              <div class="slider-out" id="ageOut">清理 30 天前</div>
+              <div class="slider-marks"><span>今天</span><span>7天</span><span>30天</span><span>90天+</span></div>
+            </div>
+          </div>
+          <table class="tbl">
+            <thead><tr><th style="width:40px"><div class="cb on" onclick="toggleAll(this)"><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></th><th>Agent</th><th>类型</th><th>路径</th><th class="num">体积</th><th class="num">文件</th><th>安全分级</th><th>年龄</th><th>标记</th></tr></thead>
+            <tbody id="detBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── ADVISOR ── -->
+      <section class="view" data-view="advisor">
+        <div class="ph">
+          <div class="ph-t">
+            <h1>清理建议</h1>
+            <p>我逐项看过后果 · 预计可回收 <b style="color:var(--safe)">1.86 GB</b> · 会话记录我会先帮你归档</p>
+          </div>
+          <div class="ph-a"><button class="btn btn-p" onclick="acceptAdvice()">接受全部 🟢 建议</button></div>
+        </div>
+        <div class="adv">
+          <div class="adv-c">
+            <h3 style="color:var(--safe)">🟢 放心清 · 1.86 GB</h3>
+            <div class="desc">纯缓存与可再生数据，删了会自动重建或重下，风险极低</div>
+            <div id="advSafe"></div>
+          </div>
+          <div class="adv-c">
+            <h3 style="color:var(--regret)">🟡 先归档 · 618 MB</h3>
+            <div class="desc">会话历史与可重下数据 · 我建议先备份，或只清 30 天前</div>
+            <div id="advReg"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <h2>⛔ 这些我绝不会碰</h2>
+            <span class="sub">凭证 · 配置 · skill 本体 · 模型权重 — 任何策略下都锁死</span>
+          </div>
+          <table class="tbl">
+            <thead><tr><th>路径</th><th>为什么保护</th></tr></thead>
+            <tbody>
+              <tr class="dis"><td class="path"><b>~/.claude/.credentials.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 登录凭证</span> · 删了要重新登录所有账号</td></tr>
+              <tr class="dis"><td class="path"><b>~/.claude/settings.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 配置</span> · 你的权限与偏好设置</td></tr>
+              <tr class="dis"><td class="path"><b>~/.claude/skills/</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ skill 本体</span> · 你装的能力，不是缓存</td></tr>
+              <tr class="dis"><td class="path"><b>~/.codex/auth.json</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 登录凭证</span></td></tr>
+              <tr class="dis"><td class="path"><b>~/.cache/huggingface/**.safetensors</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 模型权重</span> · 重下要几十 GB</td></tr>
+              <tr class="dis"><td class="path"><b>~/.ssh/ · ~/Library/Keychains</b></td><td><span class="risk r-prot"><i style="background:var(--prot)"></i>⛔ 系统密钥</span> · OS 级强制保护</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── HISTORY ── -->
+      <section class="view" data-view="history">
+        <div class="ph">
+          <div class="ph-t">
+            <h1>清理历史</h1>
+            <p>每次清理都进废纸篓 · 可撤销窗口内一键还原，我记着账呢</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>最近 12 次清理</h2><span class="sub">累计回收 18.4 GB · 5 次可撤销</span></div>
+          <div id="histBody"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- sticky action bar -->
+<div class="abar" id="abar">
+  <div class="ab-info">
+    <span class="lbl">已选</span>
+    <span class="val" id="abVal">0 B</span>
+    <span class="cnt" id="abCnt">0 项</span>
+  </div>
+  <div class="ab-brk" id="abBrk"></div>
+  <div class="ab-right">
+    <span class="trashn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+      进废纸篓 · 随时可还原
+    </span>
+    <button class="btn btn-g" onclick="clearSel()">取消全选</button>
+    <button class="btn btn-p" id="cleanBtn" onclick="openConfirm()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+      清理所选
+    </button>
+  </div>
+</div>
+
+<!-- confirm modal -->
+<div class="ov" id="ov">
+  <div class="modal">
+    <div class="modal-h">
+      <div class="modal-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></div>
+      <div><h3>确认清理</h3><p>这些会进废纸篓。敏感项我建议先归档 — 你说了算。</p></div>
+    </div>
+    <div class="modal-b" id="modalBody"></div>
+    <div class="modal-f">
+      <span class="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        可撤销 · 废纸篓保留 30 天 · 我绝不硬删
+      </span>
+      <button class="btn btn-g" onclick="closeConfirm()">再看看</button>
+      <button class="btn btn-p" onclick="doClean()">确认 · 进废纸篓</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m5 13 4 4L19 7"/></svg>
+  <span id="toastMsg">完成</span>
+</div>
+<div class="confetti" id="confetti"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   DATA — grounded in a real disk sample
+   ═══════════════════════════════════════════════════════════════ */
+const AGENTS=[
+ {id:'claude',name:'Claude Code',short:'Cd',color:'#d97757',home:'~/.claude',running:true,total:'192M',reclaim:'12M',
+  parts:{safe:22,conf:8,reg:15,sens:55,prot:0}},
+ {id:'codex',name:'Codex',short:'Cx',color:'#10a37f',home:'~/.codex',running:true,total:'185M',reclaim:'65M',
+  parts:{safe:70,conf:5,reg:10,sens:13,prot:2}},
+ {id:'cursor',name:'Cursor',short:'Cu',color:'#4b8bbe',home:'~/.cursor',running:false,total:'9.6M',reclaim:'6.3M',
+  parts:{safe:65,conf:10,reg:15,sens:10,prot:0}},
+ {id:'gemini',name:'Gemini CLI',short:'Ge',color:'#4285f4',home:'~/.gemini',running:false,total:'42M',reclaim:'28M',
+  parts:{safe:80,conf:5,reg:10,sens:5,prot:0}},
+ {id:'copilot',name:'GitHub Copilot',short:'Co',color:'#8957e5',home:'~/.copilot',running:false,total:'496K',reclaim:'180K',
+  parts:{safe:60,conf:20,reg:15,sens:5,prot:0}},
+ {id:'opencode',name:'OpenCode',short:'Oc',color:'#e8954a',home:'~/.config/opencode',running:false,orphan:true,total:'128M',reclaim:'96M',
+  parts:{safe:75,conf:5,reg:12,sens:8,prot:0}},
+];
+
+const RISK={
+ safe:{cls:'r-safe',label:'🟢 安全',dot:'var(--safe)',w:'会自动重建，放心清'},
+ conf:{cls:'r-conf',label:'🟠 待确认',dot:'var(--confirm)',w:'日志/旧版本，影响很小'},
+ reg:{cls:'r-reg',label:'🟡 可再生',dot:'var(--regret)',w:'删了要重新下载，建议先归档'},
+ sens:{cls:'r-sens',label:'🔴 敏感',dot:'var(--sens)',w:'会话历史，删了找不回'},
+ prot:{cls:'r-prot',label:'⛔ 保护',dot:'var(--prot)',w:'凭证/配置，绝不碰'},
+ unk:{cls:'r-unk',label:'⚪ 未识别',dot:'var(--unknown)',w:'我不认识它，只统计不清理'},
+};
+const ORDER=['safe','conf','reg','sens','prot'];
+
+const DETAILS=[
+ {a:'codex',ac:'#10a37f',k:'临时',p:'~/.codex/<b>computer-use</b>/',s:'65 MB',f:174,r:'safe',age:'3 天',tag:'独占',sel:true,days:3},
+ {a:'codex',ac:'#10a37f',k:'插件',p:'~/.codex/<b>plugins</b>/',s:'18 MB',f:417,r:'conf',age:'1 天',tag:'独占',sel:false,days:1},
+ {a:'cursor',ac:'#4b8bbe',k:'临时',p:'~/.cursor/<b>computer-use-sidecar</b>/',s:'6.3 MB',f:7,r:'safe',age:'7 天',tag:'独占',sel:true,days:7},
+ {a:'gemini',ac:'#4285f4',k:'缓存',p:'~/.gemini/<b>cache</b>/',s:'28 MB',f:210,r:'safe',age:'14 天',tag:'独占',sel:true,days:14},
+ {a:'claude',ac:'#d97757',k:'会话',p:'~/.claude/<b>projects</b>/ &lt;30天前&gt;',s:'96 MB',f:14,r:'sens',age:'30 天',tag:'逐项目',sel:false,days:45},
+ {a:'codex',ac:'#10a37f',k:'会话',p:'~/.codex/<b>sessions</b>/',s:'2.0 MB',f:1,r:'sens',age:'1 天',tag:'独占',sel:false,days:1},
+ {a:'opencode',ac:'#e8954a',k:'孤儿',p:'~/.config/<b>opencode</b>/',s:'128 MB',f:1204,r:'safe',age:'90 天+',tag:'<b>已卸载</b>',sel:true,days:120},
+ {a:'claude',ac:'#d97757',k:'MCP',p:'~/.npm/<b>_npx</b>/',s:'412 MB',f:8921,r:'safe',age:'7 天',tag:'<b>共用 3 agent</b>',sel:true,days:7},
+ {a:'claude',ac:'#d97757',k:'临时',p:'~/.claude/<b>shell-snapshots</b>/',s:'12 KB',f:1,r:'safe',age:'1 天',tag:'独占',sel:true,days:1},
+ {a:'cursor',ac:'#4b8bbe',k:'会话',p:'~/.cursor/<b>projects</b>/',s:'1.3 MB',f:262,r:'sens',age:'7 天',tag:'独占',sel:false,days:7},
+ {a:'claude',ac:'#d97757',k:'缓存',p:'~/.claude/<b>cache</b>/',s:'1.4 MB',f:1,r:'safe',age:'1 天',tag:'独占',sel:true,days:1},
+ {a:'gemini',ac:'#4285f4',k:'skill',p:'~/.gemini/<b>skills</b>/ &lt;运行缓存&gt;',s:'8.2 MB',f:96,r:'reg',age:'14 天',tag:'独占',sel:false,days:14},
+ {a:'codex',ac:'#10a37f',k:'未识别',p:'~/.cache/<b>codex-runtimes</b>/',s:'1.2 GB',f:340,r:'unk',age:'30 天+',tag:'锁死',sel:false,days:60,locked:true},
+ {a:'claude',ac:'#d97757',k:'会话',p:'~/.claude/<b>projects</b>/ &lt;近7天&gt;',s:'18 MB',f:12,r:'sens',age:'2 天',tag:'进行中',sel:false,days:2,locked:true},
+];
+
+const HIST=[
+ {d:'今天 14:20',x:'清理 Codex / Claude 临时缓存',a:'codex · claude · npm',s:'412 MB',u:true},
+ {d:'昨天 09:15',x:'按 agent 清理 Cursor computer-use',a:'cursor',s:'6.1 MB',u:true},
+ {d:'11 月 27 日',x:'清理旧版本 Electron updater 残留',a:'系统 · Kiro · Orca',s:'2.9 GB',u:true},
+ {d:'11 月 25 日',x:'归档并清理 30 天前 Claude 会话',a:'claude',s:'88 MB',u:false},
+ {d:'11 月 22 日',x:'清理 Gemini CLI 缓存 + skill 运行缓存',a:'gemini',s:'34 MB',u:false},
+];
+
+const AG_COMP=[
+ {k:'临时',p:'~/.codex/<b>computer-use</b>/',s:'65 MB',f:174,r:'safe',x:'运行截图与操作缓存',lock:false},
+ {k:'插件',p:'~/.codex/<b>plugins</b>/',s:'18 MB',f:417,r:'conf',x:'插件缓存',lock:true},
+ {k:'会话',p:'~/.codex/<b>sessions</b>/',s:'2.0 MB',f:1,r:'sens',x:'会话记录',lock:true},
+ {k:'skill',p:'~/.codex/<b>skills</b>/',s:'424 KB',f:53,r:'prot',x:'skill 本体',lock:true},
+ {k:'会话',p:'~/.codex/<b>thread_history_*.sqlite</b>',s:'数 GB',f:1,r:'sens',x:'<b>仅原生 codex delete 可缩</b>',lock:true},
+];
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER
+   ═══════════════════════════════════════════════════════════════ */
+function av(a,size){return `<div class="${size>30?'acard-av':'agm-av'}" style="background:${a.color}">${a.short}</div>`}
+
+function stackbar(parts){
+  return `<div class="stackbar">${ORDER.map(k=>parts[k]?`<i class="sb-${k}" style="flex:${parts[k]};background:var(--${k==='safe'?'safe':k==='conf'?'confirm':k==='reg'?'regret':k==='sens'?'sens':'prot'})" title="${RISK[k].label} ${parts[k]}%"></i>`:'').join('')}</div>`;
+}
+function legend(parts){
+  return `<div class="legend">${ORDER.filter(k=>parts[k]).map(k=>`<span><b style="background:var(--${k==='safe'?'safe':k==='conf'?'confirm':k==='reg'?'regret':k==='sens'?'sens':'prot'})"></b>${RISK[k].label.replace(/[^一-龥\w]/g,'')} ${parts[k]}%</span>`).join('')}</div>`;
+}
+
+function card(a,sel){
+ return `<div class="acard ${a.running?'running':''} ${sel?'on':''}" style="--c:${a.color}" onclick="selectAgent('${a.id}')">
+   <div class="acard-h">${av(a,38)}
+     <div><div class="acard-n">${a.name}
+       ${a.running?'<span class="chip chip-run"><i></i>运行中</span>':''}
+       ${a.orphan?'<span class="chip chip-orphan">孤儿</span>':''}</div>
+       <div class="acard-p">${a.home}</div></div>
+     <div class="acard-v"><div class="v">${a.total}</div><div class="u">可回收 ${a.reclaim}</div></div>
+   </div>
+   ${stackbar(a.parts)}${legend(a.parts)}
+   <div class="acard-f"><span style="font-size:11.5px;color:var(--ink-3)">${Object.keys(a.parts).length} 类组件</span>
+     <button class="btn btn-g btn-sm">查看明细 →</button></div>
+ </div>`;
+}
+
+document.getElementById('homeCards').innerHTML=AGENTS.map((a,i)=>card(a,i===1)).join('');
+document.getElementById('agCards').innerHTML=AGENTS.map((a,i)=>card(a,i===1)).join('');
+document.getElementById('agmList').innerHTML=AGENTS.map(a=>
+ `<button class="agm" onclick="selectAgent('${a.id}');go('agents')">${av(a,24)}<span class="agm-n">${a.name}</span>${a.running?'<span class="pulse"></span>':''}<span class="agm-s">${a.total}</span></button>`).join('');
+
+/* agent component table */
+document.getElementById('agBody').innerHTML=AG_COMP.map(r=>{
+ const R=RISK[r.r];
+ return `<tr class="${r.lock?'dis':''}">
+  <td><div class="cb ${r.lock?'lock':(r.r==='safe'?'on':'')}"><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></td>
+  <td><span class="kind">${r.k}</span></td><td class="path">${r.p}</td>
+  <td class="num">${r.s}</td><td class="num">${r.f}</td>
+  <td><span class="risk ${R.cls}"><i style="background:${R.dot}"></i>${R.label}</span></td>
+  <td class="reuse">${r.x}</td></tr>`;
+}).join('');
+
+/* details table */
+let selected=new Set(DETAILS.filter(d=>d.sel).map((_,i)=>i));
+function renderDetails(){
+ document.getElementById('detBody').innerHTML=DETAILS.map((d,i)=>{
+  const R=RISK[d.r];const lock=!!d.locked;
+  return `<tr class="${lock?'dis':''}" data-i="${i}">
+   <td><div class="cb ${lock?'lock':(selected.has(i)?'on':'')}" ${lock?'':`onclick="event.stopPropagation();toggle(${i})"`}><svg viewBox="0 0 12 12"><path d="m2 6 3 3 5-6"/></svg></div></td>
+   <td><span class="atag"><i style="background:${d.ac}"></i>${d.a}</span></td>
+   <td><span class="kind">${d.k}</span></td><td class="path">${d.p}</td>
+   <td class="num">${d.s}</td><td class="num">${d.f}</td>
+   <td><span class="risk ${R.cls}"><i style="background:${R.dot}"></i>${R.label}</span></td>
+   <td class="age">${d.age}</td><td class="reuse">${d.tag}</td></tr>`;
+ }).join('');
+ updateBar();
+}
+renderDetails();
+
+/* advisor */
+const ADV_SAFE=[
+ {t:'npm _npx MCP 临时包',d:'3 个 agent 共用的 npx 缓存，下次启动重新下载',v:'412 MB'},
+ {t:'OpenCode 孤儿目录',d:'agent 已卸载，残留缓存可整目录回收',v:'128 MB'},
+ {t:'Codex computer-use 临时目录',d:'运行截图与操作缓存，自动重建',v:'65 MB'},
+ {t:'uv / pip 包缓存',d:'Python MCP server 启动缓存，可再生',v:'96 MB'},
+];
+const ADV_REG=[
+ {t:'Claude 30 天前会话记录',d:'删除后无法找回，我建议先归档再清',v:'96 MB'},
+ {t:'Gemini skill 运行缓存',d:'可再生，但需重新索引一遍',v:'8.2 MB'},
+ {t:'Codex / Cursor 旧会话',d:'保留最近 7 天，旧的按月归档',v:'3.3 MB'},
+];
+function advRow(x,tone){
+ const bg=tone==='safe'?'var(--safe-soft)':'var(--regret-soft)';
+ const fg=tone==='safe'?'var(--safe)':'var(--regret)';
+ return `<div class="adv-r"><div class="adv-i" style="background:${bg};color:${fg}">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></div>
+  <div class="adv-t"><div class="t">${x.t}</div><div class="d">${x.d}</div></div>
+  <div class="adv-v"><div class="v">${x.v}</div><div class="u">可回收</div></div></div>`;
+}
+document.getElementById('advSafe').innerHTML=ADV_SAFE.map(x=>advRow(x,'safe')).join('');
+document.getElementById('advReg').innerHTML=ADV_REG.map(x=>advRow(x,'reg')).join('');
+
+/* history */
+document.getElementById('histBody').innerHTML=HIST.map(h=>
+ `<div class="hist"><span class="hist-d">${h.d}</span>
+  <div class="hist-x">${h.x}<div class="a">${h.a}</div></div>
+  <span class="hist-s">${h.s}</span>
+  <button class="hist-u ${h.u?'':'x'}" ${h.u?`onclick="undo('${h.s}')"`:'disabled'}>${h.u?'撤销':'已过期'}</button></div>`).join('');
+
+/* ═══════════════════════════════════════════════════════════════
+   INTERACTION
+   ═══════════════════════════════════════════════════════════════ */
+function go(v){
+ document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===v));
+ document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+ document.querySelector('.main').scrollTop=0;
+}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+
+/* selection + the organism reacts */
+function toggle(i){
+ const d=DETAILS[i];if(d.locked)return;
+ selected.has(i)?selected.delete(i):selected.add(i);
+ renderDetails();reactToSelection();
+}
+function toggleAll(cb){
+ if(selected.size>0){selected.clear();cb.classList.remove('on')}
+ else{DETAILS.forEach((d,i)=>{if(!d.locked)selected.add(i)})}
+ renderDetails();reactToSelection();
+}
+function clearSel(){selected.clear();renderDetails();reactToSelection();showToast('已取消全选')}
+
+function parseSize(s){const n=parseFloat(s);return s.includes('GB')?n*1024:s.includes('MB')?n:s.includes('KB')?n/1024:n/1048576}
+function updateBar(){
+ let mb=0,cnt=0,safe=0,reg=0,prot=0;
+ DETAILS.forEach((d,i)=>{if(selected.has(i)){mb+=parseSize(d.s);cnt++;if(d.r==='safe')safe++;else if(d.r==='reg'||d.r==='sens')reg++}});
+ DETAILS.forEach(d=>{if(d.r==='prot'||d.locked)prot++});
+ document.getElementById('abVal').textContent=mb>=1024?(mb/1024).toFixed(2)+' GB':Math.round(mb)+' MB';
+ document.getElementById('abCnt').textContent=cnt+' 项';
+ document.getElementById('abBrk').innerHTML=
+  `<span><b style="background:var(--safe)"></b>🟢 ${safe}</span>
+   <span><b style="background:var(--regret)"></b>🟡🔴 ${reg}</span>
+   <span><b style="background:var(--prot)"></b>⛔锁定 ${prot}</span>`;
+ document.getElementById('abar').classList.toggle('show',cnt>0);
+ document.getElementById('cleanBtn').disabled=cnt===0;
+}
+
+/* the organism's mood follows what you're about to delete */
+let moodLock=false;
+function reactToSelection(){
+ if(moodLock)return;
+ let sensCount=0;
+ DETAILS.forEach((d,i)=>{if(selected.has(i)&&(d.r==='sens'))sensCount++});
+ if(sensCount>0) setMood('uneasy','嗯…这里面有会话记录，删了找不回，确定吗？');
+ else if(selected.size>3) setMood('content','这些都是安全缓存，放马过来，我给你吐个干净。');
+ else if(selected.size>0) setMood('content','选得不错，都是能再生的东西。');
+ else setMood('content','我还算干净，但 Codex 那边有点味道了…');
+}
+function setMood(m,msg){
+ document.documentElement.dataset.mood=m;
+ const words={pristine:'— 焕然一新',content:'— 还算舒坦',uneasy:'— 有点不安',grimy:'— 该洗澡了',critical:'— 快喘不过气'};
+ document.getElementById('moodWord').textContent=words[m];
+ if(msg){document.getElementById('heroSay').innerHTML=msg;document.getElementById('orgMsg2').textContent=msg}
+}
+
+/* petting the organism */
+function petOrganism(el){
+ el.querySelector('.org-breathe').style.animation='none';
+ el.offsetHeight;el.querySelector('.org-breathe').style.animation='';
+ const msgs=['嘿嘿，好痒~','再摸摸？','我会更努力的！','咕噜咕噜…','你是最好的人类。'];
+ showBubble(msgs[Math.floor(Math.random()*msgs.length)]);
+}
+function showBubble(txt){
+ const b=document.createElement('div');
+ b.style.cssText='position:fixed;z-index:300;padding:8px 14px;border-radius:20px;background:var(--ink);color:var(--bg);font-size:12.5px;font-weight:600;box-shadow:var(--sh-2);pointer-events:none;transition:all .3s var(--spring);opacity:0;transform:translateY(8px)';
+ b.textContent=txt;document.body.appendChild(b);
+ const r=b.getBoundingClientRect();
+ b.style.left=(window.innerWidth/2-r.width/2)+'px';
+ b.style.top=(window.innerHeight-220)+'px';
+ requestAnimationFrame(()=>{b.style.opacity='1';b.style.transform='translateY(0)'});
+ setTimeout(()=>{b.style.opacity='0';b.style.transform='translateY(-12px)';setTimeout(()=>b.remove(),350)},1800);
+}
+
+/* scan */
+function startScan(){
+ showToast('正在扫描所有 agent 缓存目录…');
+ setMood('grimy','让我看看…到处都是缓存的味道。');
+ const bar=document.querySelector('.org-bar i');let w=72;
+ const t=setInterval(()=>{w=Math.min(100,w+7);bar.style.width=w+'%';
+  if(w>=100){clearInterval(t);setTimeout(()=>{setMood('content','扫描完成！又找到 2.48 GB 可以收拾。');bar.style.width='72%'},600)}
+ },180);
+}
+
+/* select agent from cards */
+function selectAgent(id){
+ const a=AGENTS.find(x=>x.id===id);
+ document.getElementById('agTitle').textContent=a.name+' 的组件';
+ document.getElementById('agStatus').innerHTML=a.running?'<i></i>运行中 · 已锁定保护':(a.orphan?'<i></i>孤儿 · 已卸载':'<i></i>未运行 · 可清理');
+ document.querySelectorAll('.agm').forEach(x=>x.classList.remove('on'));
+ document.querySelectorAll('.acard').forEach(x=>x.classList.remove('on'));
+}
+
+/* age slider */
+const AGELBL=['今天','7 天前','30 天前','90 天前','半年前','全部'];
+function onAge(v){
+ document.getElementById('ageOut').textContent='清理 '+AGELBL[v]+' 及更早';
+ const days=[0,7,30,90,180,9999][v];
+ let mb=0;DETAILS.forEach(d=>{if(!d.locked&&d.days>=days&&d.r!=='unk')mb+=parseSize(d.s)});
+ document.getElementById('ageOut').textContent+=' · 可省 '+(mb>=1024?(mb/1024).toFixed(2)+' GB':Math.round(mb)+' MB');
+}
+
+/* confirm + clean */
+function openConfirm(){
+ if(selected.size===0)return;
+ const safe=[],sens=[];
+ DETAILS.forEach((d,i)=>{if(!selected.has(i))return;(d.r==='sens'||d.r==='reg'?sens:safe).push(d)});
+ document.getElementById('modalBody').innerHTML=`
+  <div class="grp"><div class="grp-t" style="color:var(--safe)">🟢 安全 · 直接进废纸篓<span class="cnt">${safe.length} 项</span></div>
+   <ul>${safe.map((d,i)=>`<li><span class="n">${i+1}</span>${d.p.replace(/<[^>]+>/g,'')}</li>`).join('')}</ul></div>
+  ${sens.length?`<div class="grp"><div class="grp-t" style="color:var(--sens)">🟡🔴 敏感 · 我建议先归档<span class="cnt">${sens.length} 项</span></div>
+   <ul>${sens.map((d,i)=>`<li><span class="n">${i+1}</span>${d.p.replace(/<[^>]+>/g,'')}</li>`).join('')}</ul></div>`:''}`;
+ document.getElementById('ov').classList.add('show');
+}
+function closeConfirm(){document.getElementById('ov').classList.remove('show')}
+function doClean(){
+ closeConfirm();
+ const val=document.getElementById('abVal').textContent;
+ confetti();
+ setMood('pristine','哇——清爽多了！谢谢你，我感觉能跑得更快了。');
+ document.querySelector('.org-bar i').style.width='96%';
+ document.getElementById('orgH2').textContent='96%';
+ showToast('已移入废纸篓 · 回收 '+val);
+ selected.clear();setTimeout(()=>{renderDetails();reactToSelection()},400);
+}
+function acceptAdvice(){
+ DETAILS.forEach((d,i)=>{if(!d.locked&&(d.r==='safe'))selected.add(i)});
+ renderDetails();reactToSelection();showToast('已选中全部 🟢 安全项');
+}
+function undo(s){showToast('已从废纸篓还原 '+s)}
+
+/* toast + confetti */
+function showToast(m){
+ const t=document.getElementById('toast');
+ document.getElementById('toastMsg').textContent=m;
+ t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2800);
+}
+function confetti(){
+ const c=document.getElementById('confetti');
+ const cols=['#3aa76d','#5ec5ff','#ff6b5b','#e8c44a','#a06bff','#34c77b'];
+ for(let i=0;i<70;i++){
+  const p=document.createElement('i');
+  p.style.left=Math.random()*100+'vw';
+  p.style.background=cols[i%cols.length];
+  p.style.animationDelay=(Math.random()*.5)+'s';
+  p.style.animationDuration=(2+Math.random()*1.4)+'s';
+  p.style.borderRadius=Math.random()>.5?'50%':'2px';
+  c.appendChild(p);setTimeout(()=>p.remove(),3200);
+ }
+}
+
+/* theme + accent personalization */
+document.querySelectorAll('[data-set-theme]').forEach(b=>b.onclick=()=>{
+ document.documentElement.dataset.theme=b.dataset.setTheme;
+ document.querySelectorAll('[data-set-theme]').forEach(x=>x.classList.toggle('on',x===b));
+});
+document.querySelectorAll('[data-set-accent]').forEach(b=>b.onclick=()=>{
+ document.documentElement.dataset.accent=b.dataset.setAccent;
+ document.querySelectorAll('[data-set-accent]').forEach(x=>x.classList.toggle('on',x===b));
+});
+
+/* nav "on" default */
+document.querySelectorAll('[data-go]')[0].classList.add('on');
+
+/* keyboard */
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();showToast('⌘K 命令面板')}
+ if(e.key==='Escape'){closeConfirm();clearSel()}
+});
+</script>
+</body>
+</html>
