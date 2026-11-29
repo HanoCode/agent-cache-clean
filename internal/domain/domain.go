@@ -220,6 +220,30 @@ type Candidate struct {
 	RunSafe bool
 }
 
+// FileIdentity is the on-disk identity of one path, captured when a plan is
+// frozen and re-verified immediately before deletion (cx-clear's two-phase
+// delete). It defends against TOCTOU races: if a file was created, replaced, or
+// moved between scan and clean, the identity will not match and the executor
+// aborts that target rather than deleting the wrong bytes.
+//
+// On Unix, Dev+Inode come from os.Stat's Sys() (*syscall.Stat_t). On Windows,
+// Inode is the file index and Dev the volume serial where available; when the
+// platform cannot supply a stable identity, IsZero() reports that and the
+// executor falls back to path+size+mtime+ctime matching only.
+type FileIdentity struct {
+	Dev      uint64
+	Inode    uint64
+	Size     int64
+	ModTime  time.Time
+	CTime    time.Time
+	HasInode bool // true when Dev/Inode are meaningful on this platform
+}
+
+// IsZero reports whether no meaningful identity was captured. The executor
+// treats a zero identity as "verify by path+size+mtime only" and is more
+// conservative (aborts on any size or mtime drift).
+func (f FileIdentity) IsZero() bool { return !f.HasInode }
+
 // AgeBucket buckets a candidate by recency so the UI can offer
 // "clean everything older than N days" with a live size estimate.
 type AgeBucket int
@@ -255,4 +279,58 @@ func BucketFor(age time.Duration) AgeBucket {
 type Tag struct {
 	Dimension string // "agent" | "kind" | "risk" | "age" | "reuse" | "provenance" | "form"
 	Value     string
+}
+
+// PathSnapshot freezes one path that a plan intends to delete, together with
+// the identity captured at freeze time. The executor re-verifies identity
+// before touching anything (two-phase delete, cx-clear's TOCTOU defense).
+type PathSnapshot struct {
+	Path     string
+	Kind     TargetKind // directory / contents / file / glob / stale_versions
+	Identity FileIdentity
+	Size     int64
+	Files    int
+}
+
+// CleanupPlan is a frozen, self-contained description of exactly what will be
+// deleted. It is produced once by the planner, reviewed by the user, and is
+// the ONLY thing the executor will act on. It carries no references to live
+// scanner state, so every invocation is independent.
+type CleanupPlan struct {
+	CreatedAt time.Time
+	// Mode is the deletion strategy (trash by default; harddelete opt-in).
+	Mode string
+	// Entries are the frozen snapshots to delete, in dependency-safe order
+	// (contents before the directory that holds them, etc.).
+	Entries []PathSnapshot
+	// TotalSize and TotalFiles are rollups over Entries for reporting.
+	TotalSize  int64
+	TotalFiles int
+}
+
+// CleanupRecord is the persisted history entry for one completed cleanup. It
+// records where each item went so undo can restore it, and the window during
+// which undo is possible.
+type CleanupRecord struct {
+	ID        string    `json:"id"`
+	At        time.Time `json:"at"`
+	Mode      string    `json:"mode"`
+	TrashName string    `json:"trash_backend"`
+	// Reclaimed is the total bytes moved (sum over successfully moved items).
+	Reclaimed int64 `json:"reclaimed"`
+	// MovedCount / FailedCount report how many entries moved vs errored.
+	MovedCount  int `json:"moved"`
+	FailedCount int `json:"failed"`
+	// Items map original path -> trash destination (for undo).
+	Items []CleanupItem `json:"items"`
+	// ReversibleUntil is when the trash retention expires (best-effort; the
+	// OS may purge earlier).
+	ReversibleUntil time.Time `json:"reversible_until"`
+}
+
+// CleanupItem is one moved path within a CleanupRecord.
+type CleanupItem struct {
+	Original string `json:"original"`
+	Trashed  string `json:"trashed"`
+	Size     int64  `json:"size"`
 }

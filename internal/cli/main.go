@@ -36,6 +36,12 @@ func Main(args []string) int {
 		return cmdAgents(args[1:])
 	case "scan":
 		return cmdScan(args[1:])
+	case "plan":
+		return cmdPlan(args[1:])
+	case "clean":
+		return cmdClean(args[1:])
+	case "history":
+		return cmdHistory(args[1:])
 	case "schema":
 		return cmdSchema()
 	case "version":
@@ -58,15 +64,24 @@ Usage:
 Commands:
   agents            list installed agents
   scan [--agent id] scan (read-only) and print tagged candidates as JSON
+  plan  [--agent id] freeze what would be deleted (read-only preview)
+  clean [--agent id] [--yes] [--allow-sensitive]
+                    move verified candidates to the trash.
+                    WITHOUT --yes this is a dry preview (nothing is deleted).
+                    --hard permanently deletes instead (DANGEROUS, opt-in).
+  history           list past cleanups and whether each is still reversible
   schema            print the machine-readable command surface
   version           print the version
 
 Safety:
-  scan and agents are strictly read-only — they never modify the disk.
-  Deletion (plan/clean) arrives in M2 and requires an explicit --yes.
+  scan, agents, plan are strictly read-only — they never modify the disk.
+  clean requires an explicit --yes and moves to the trash by default
+  (never hard-deletes unless --hard is also passed). Every clean is recorded
+  for undo. If the trash backend is unavailable, clean refuses rather than
+  falling back to a hard delete.
 
 Exit codes:
-  0 success   2 bad flag   3 unknown command   4 scan error
+  0 success   2 bad flag   3 unknown command   4 scan/plan error   5 clean refused
 `)
 	return 0
 }
@@ -188,23 +203,33 @@ func cmdScan(args []string) int {
 	return emit(doc)
 }
 
+// candidateJSON mirrors web/src/types.ts Candidate — the single contract
+// between the Go engine and the React frontend. Keep in sync.
+type targetKeyJSON struct {
+	AgentID     string `json:"agentId"`
+	ComponentID string `json:"componentId"`
+	TargetID    string `json:"targetId"`
+}
+
 type candidateJSON struct {
-	Agent       string `json:"agent"`
-	AgentColor  string `json:"agentColor"`
-	Component   string `json:"component"`
-	Target      string `json:"target"`
-	Kind        string `json:"kind"`
-	Path        string `json:"path"`
-	DisplayPath string `json:"displayPath"`
-	Risk        string `json:"risk"`
-	Size        int64  `json:"size"`
-	Files       int    `json:"files"`
-	AgeBucket   string `json:"ageBucket"`
-	ModTime     string `json:"modTime,omitempty"`
-	Selected    bool   `json:"selected"`
-	Locked      bool   `json:"locked"`
-	LockReason  string `json:"lockReason,omitempty"`
-	Description string `json:"description,omitempty"`
+	Key          targetKeyJSON `json:"key"`
+	AgentName    string        `json:"agentName"`
+	AgentColor   string        `json:"agentColor"`
+	Kind         string        `json:"kind"`
+	ComponentID  string        `json:"componentId"`
+	TargetID     string        `json:"targetId"`
+	ResolvedPath string        `json:"resolvedPath"`
+	DisplayPath  string        `json:"displayPath"`
+	Risk         string        `json:"risk"`
+	Size         int64         `json:"size"`
+	Files        int           `json:"files"`
+	ModTime      string        `json:"modTime"`
+	AgeBucket    string        `json:"ageBucket"`
+	Selected     bool          `json:"selected"`
+	Locked       bool          `json:"locked"`
+	LockReason   string        `json:"lockReason"`
+	Description  string        `json:"description"`
+	RunSafe      bool          `json:"runSafe"`
 }
 
 func toCandidateJSON(c domain.Candidate) candidateJSON {
@@ -213,13 +238,28 @@ func toCandidateJSON(c domain.Candidate) candidateJSON {
 		mt = c.ModTime.UTC().Format(time.RFC3339)
 	}
 	return candidateJSON{
-		Agent: c.AgentName, AgentColor: c.AgentColor,
-		Component: c.ComponentID, Target: c.TargetID,
-		Kind: string(c.Kind), Path: c.ResolvedPath, DisplayPath: c.DisplayPath,
-		Risk: string(c.Risk), Size: c.Size, Files: c.Files,
-		AgeBucket: ageBucketName(c.AgeBucket), ModTime: mt,
-		Selected: c.Selected, Locked: c.Locked, LockReason: c.LockReason,
-		Description: c.Description,
+		Key: targetKeyJSON{
+			AgentID:     c.Key.AgentID,
+			ComponentID: c.Key.ComponentID,
+			TargetID:    c.Key.TargetID,
+		},
+		AgentName:    c.AgentName,
+		AgentColor:   c.AgentColor,
+		Kind:         string(c.Kind),
+		ComponentID:  c.ComponentID,
+		TargetID:     c.TargetID,
+		ResolvedPath: c.ResolvedPath,
+		DisplayPath:  c.DisplayPath,
+		Risk:         string(c.Risk),
+		Size:         c.Size,
+		Files:        c.Files,
+		ModTime:      mt,
+		AgeBucket:    ageBucketName(c.AgeBucket),
+		Selected:     c.Selected,
+		Locked:       c.Locked,
+		LockReason:   c.LockReason,
+		Description:  c.Description,
+		RunSafe:      c.RunSafe,
 	}
 }
 

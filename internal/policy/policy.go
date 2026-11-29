@@ -72,6 +72,15 @@ type Input struct {
 	// disables the bound.
 	MaxEntries int
 	MaxBytes   int64
+	// PreviewOnly marks a read-only planning pass. In preview mode the
+	// confirmation / capability / mode gates are bypassed so the planner can
+	// enumerate everything that WOULD be authorized — that is the whole point
+	// of a preview. The safety gates (risk tier, symlink jail, protected
+	// names, OS trees, recency, running-process lock) still apply, because
+	// those describe the data, not the permission to delete it. Preview mode
+	// can never cause a deletion: only the executor deletes, and it is handed
+	// a plan that was authorized with PreviewOnly=false.
+	PreviewOnly bool
 }
 
 // Effect is policy's verdict for one candidate.
@@ -148,36 +157,44 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 		return Decision{Effect: Skip, Reason: reason + "（近 24h 活动）"}
 	}
 
-	// ---- Gate 3: policy gate ----
-	// Confirmation is mandatory before anything deletes.
-	if a.in.ConfirmToken == "" {
-		return Decision{Effect: Skip, Reason: "未获得用户确认"}
-	}
-
-	// Running-process lock, unless the target opted into RunSafe.
+	// Running-process lock, unless the target opted into RunSafe. This
+	// describes the data's live state, so it applies in preview too — a plan
+	// should show "locked because the agent is running", not hide it.
 	if a.in.RunningAgents[c.Key.AgentID] && !c.RunSafe {
 		return Decision{Effect: Skip,
 			Reason: fmt.Sprintf("%s 正在运行，相关项已锁定（仅临时目录可清）", c.AgentName)}
 	}
 
-	// Mode / capability authorization.
-	if a.in.Mode == ModeHardDelete && !a.granted(CapHardDelete) {
-		return Decision{Effect: Skip, Reason: "未授权永久删除，已回退为不可执行"}
-	}
-	if !a.granted(CapTrashMove) && a.in.Mode != ModeHardDelete {
-		return Decision{Effect: Skip, Reason: "未授权移入废纸篓"}
-	}
+	// ---- Gate 3 (permission): confirmation + capability ----
+	// In preview mode these are bypassed: the planner is read-only and must
+	// enumerate the full set that WOULD be authorized. They gate actual
+	// deletion only.
+	if !a.in.PreviewOnly {
+		// Confirmation is mandatory before anything deletes. Without it every
+		// deletable item is refused — "nothing deletes without explicit
+		// confirmation" is structural, not a UI promise.
+		if a.in.ConfirmToken == "" {
+			return Decision{Effect: Skip, Reason: "未获得用户确认"}
+		}
 
-	// Runaway budget: count items already authorized this run against the
-	// cap. Zero disables the bound. This is the guard against a buggy
-	// selection wiping thousands of entries in one shot.
-	if a.in.MaxEntries > 0 {
-		a.mu.Lock()
-		a.seen++
-		n := a.seen
-		a.mu.Unlock()
-		if n > a.in.MaxEntries {
-			return Decision{Effect: Skip, Reason: "超出本次运行条目预算"}
+		// Mode / capability authorization.
+		if a.in.Mode == ModeHardDelete && !a.granted(CapHardDelete) {
+			return Decision{Effect: Skip, Reason: "未授权永久删除，已回退为不可执行"}
+		}
+		if !a.granted(CapTrashMove) && a.in.Mode != ModeHardDelete {
+			return Decision{Effect: Skip, Reason: "未授权移入废纸篓"}
+		}
+
+		// Runaway budget: count items already authorized this run against the
+		// cap. Zero disables the bound.
+		if a.in.MaxEntries > 0 {
+			a.mu.Lock()
+			a.seen++
+			n := a.seen
+			a.mu.Unlock()
+			if n > a.in.MaxEntries {
+				return Decision{Effect: Skip, Reason: "超出本次运行条目预算"}
+			}
 		}
 	}
 
