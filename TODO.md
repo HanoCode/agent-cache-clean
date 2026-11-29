@@ -66,6 +66,49 @@
 - [ ] macOS 公证(notarization)。
 - [ ] Windows Authenticode 签名。
 
+## 扩展：生图 / 视频生成 / 更完整的编程 Agent 生态 ⏳ 待确认
+
+> 设计说明见 [docs/SCOPE_EXPANSION.md](docs/SCOPE_EXPANSION.md)。本块为
+> **待确认 + 待实施**任务，未排入任何里程碑；动手前需逐条确认磁盘路径（外部
+> 调研，未在真实机器验证），并遵守「模型权重只测量、绝不自动删除」原则。
+
+### 待确认（动手前必须解决）
+- [ ] 逐条核实外部调研的磁盘路径（Runway `~/.runway/cache`、OpenCode 缓存布局、
+      Fooocus 临时目录、Draw Things 容器等），同 ARCHITECTURE.md 附录 A 的做法。
+- [ ] 决策：共享模型缓存是否走「检测 + 测量 + 引导官方 CLI」而非直接删除
+      （需新增一种「委托官方工具」的动作类型，见 SCOPE_EXPANSION §4）。
+- [ ] 决策：是否现在实现复用度调险（`depCacheDef` 注释已承诺但 planner 未实现），
+      还是先用 `sensitive` + `Description` 显式标注共享关系。
+
+### 前置条件（属 safety 加固，先于任何 agent 注册）
+- [ ] darwin `deniedByOSTree` 加 `Documents` / `Pictures` / `Movies`
+      （Windows 已保护 `Documents`，macOS 缺失 → `~/Documents/ComfyUI` 现无 OS 保护）。
+- [ ] darwin 加 `Library/Containers` + `Library/Group Containers`（沙箱容器，
+      存登录态；Draw Things 据此**不注册**清理目标）。
+- [ ] `ProtectedNames` 加 `extra_model_paths.yaml`、`config.txt`、`ui_config.json`。
+- [ ] 实现 `Agent.HomeByOS map[string]string`（Fooocus/ComfyUI 锚定临时目录，
+      现有 `Target.RelPath` 无按 OS 路径）。
+- [ ] 为每条新增保护补测试（AGENTS.md：动 `internal/safety` 必须证明每个 guard 生效）。
+
+### 第一条线：运行时缓存 / 工作区（低风险高价值）
+- [ ] ComfyUI temp / logs / 重定向输出目录。
+- [ ] A1111 `cache/` + `tmp/`。
+- [ ] Fooocus 临时目录（依赖 `HomeByOS`）。
+- [ ] Runway `~/.runway/cache` + 显式「强制清空」路径（覆盖索引损坏场景）。
+- [ ] Cursor / Windsurf 应用数据：保护 `IndexedDB` / `Local Storage` /
+      `workspaceStorage`；安全清理 `CachedData` / `Cache` / `GPUCache` / `logs`。
+- [ ] Codex `~/.codex/worktrees/` —— 新 `worktree` Kind；有未提交变更绝不删。
+- [ ] OpenCode 包缓存并入现有 `depcache`。
+
+### 第二条线：本地模型文件 + 共享缓存层（需上方决策）
+- [ ] `genmodelcache` 子系统 agent（HF / Torch / CLIP / imaginAIry / llama.cpp）——
+      只读呈现，删除委托官方 CLI。
+- [ ] ComfyUI / A1111 模型目录注册为 `protected`，只读呈现体积（权重已被
+      `ProtectedExtensions` 双锁，无需新 safety 代码）。
+
+### 推迟到 M3/M4
+- [ ] 孤儿模型发现（解析工作流图 / 引用计数）——只读分析功能，不挂 `registry`。
+
 ---
 
 ## 任何一项「完成」前的固定检查
