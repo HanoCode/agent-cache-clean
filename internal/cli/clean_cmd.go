@@ -13,6 +13,10 @@ package cli
 //   - Every clean is recorded in the history store so it can be undone.
 //   - When the trash backend is unavailable, clean refuses rather than falling
 //     back to a hard delete.
+//
+// The scan → authorize pipeline lives in internal/engine so the GUI (M2)
+// shares the exact same policy-gated path. This file only maps CLI flags onto
+// that engine and formats the JSON output.
 
 import (
 	"context"
@@ -23,112 +27,13 @@ import (
 
 	"github.com/HanoCode/agent-cache-clean/internal/clean"
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
+	"github.com/HanoCode/agent-cache-clean/internal/engine"
 	"github.com/HanoCode/agent-cache-clean/internal/history"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 	"github.com/HanoCode/agent-cache-clean/internal/plan"
-	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/policy"
-	"github.com/HanoCode/agent-cache-clean/internal/proc"
-	"github.com/HanoCode/agent-cache-clean/internal/registry"
-	"github.com/HanoCode/agent-cache-clean/internal/safety"
-	"github.com/HanoCode/agent-cache-clean/internal/scan"
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
-
-// safetyGuard builds the safety oracle from the run's environment. It carries
-// no user exclusion rules yet (M2 adds a settings-driven list); it still
-// enforces protected names/extensions, OS protected trees, and the recency
-// guard, which is what stops the destructive half from touching credentials.
-func safetyGuard(env paths.Env) *safety.Guard {
-	return safety.NewGuard(env, time.Now(), nil)
-}
-
-// scanAndAuthorize is the shared pipeline for plan and clean: scan read-only,
-// then authorize the candidates through the policy layer.
-//
-// runningAgents is obtained from proc.Procs so policy can lock non-RunSafe
-// targets of any currently-running agent. When proc enumeration fails we
-// treat the result as "unknown" and refuse rather than risk a race (see
-// AGENTS.md prime directive).
-func scanAndAuthorize(
-	ctx context.Context,
-	env paths.Env,
-	agents []string,
-	workers int,
-	confirmToken string,
-	mode policy.Mode,
-	allowSensitive bool,
-	preview bool,
-	maxEntries int,
-	maxBytes int64,
-) ([]domain.Candidate, *policy.Authorizer, error) {
-	reg := plugin.LoadFromEnv(env).Build(env)
-	sc := scan.New(scan.Options{Env: env, Workers: workers})
-	res, err := sc.Run(ctx, reg, agents)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// Enumerate running processes. On failure treat every agent as "unknown"
-	// (conservative: policy will block non-RunSafe targets). Never skip the
-	// check because "unknown is never safe" (AGENTS.md).
-	runningAgents := queryRunningAgents(ctx, reg)
-
-	granted := map[policy.Capability]bool{
-		policy.CapReadHome:    true,
-		policy.CapProcessList: true,
-		// CapTrashMove is granted only for a confirmed run; the trash backend
-		// availability is checked separately by the executor.
-		policy.CapTrashMove: confirmToken != "",
-	}
-	if mode == policy.ModeHardDelete && confirmToken != "" {
-		granted[policy.CapHardDelete] = true
-	}
-
-	in := policy.Input{
-		Now:           time.Now(),
-		Mode:          mode,
-		Granted:       granted,
-		RunningAgents: runningAgents,
-		ConfirmToken:  confirmToken,
-		PreviewOnly:   preview,
-		MaxEntries:    maxEntries,
-		MaxBytes:      maxBytes,
-	}
-	auth := policy.New(safetyGuard(env), in)
-	return res.Candidates, auth, nil
-}
-
-// queryRunningAgents calls proc.New().Running for every registered agent's
-// prefixes and returns the set of agent IDs that have a live process.
-// On error, it logs to stderr and returns an empty map (which makes policy
-// refuse all non-RunSafe data — the safe conservative choice).
-func queryRunningAgents(ctx context.Context, reg *registry.Registry) map[string]bool {
-	out := map[string]bool{}
-	p := proc.New()
-	for _, a := range reg.All() {
-		if len(a.RunningProcessPrefixes) == 0 {
-			continue
-		}
-		results, err := p.Running(ctx, a.RunningProcessPrefixes)
-		if err != nil {
-			// Enumeration failed: treat agent as unknown (block non-RunSafe).
-			// We do not mark it "running" here because that would be false,
-			// but the caller relies on the absence of the key meaning "not
-			// detected" rather than "not running". Log the problem.
-			fmt.Fprintf(os.Stderr, "sensesearch: proc detection failed for %s: %v (非 RunSafe 项将被锁定)\n", a.ID, err)
-			out[a.ID] = true // conservative: treat as running so policy blocks
-			continue
-		}
-		for _, prefix := range a.RunningProcessPrefixes {
-			if results[prefix] {
-				out[a.ID] = true
-				break
-			}
-		}
-	}
-	return out
-}
 
 // cmdPlan previews what would be deleted. Read-only; no --yes required.
 func cmdPlan(args []string) int {
@@ -147,13 +52,18 @@ func cmdPlan(args []string) int {
 
 	// confirmToken is intentionally empty and preview=true: plan NEVER
 	// authorizes deletion, but must still enumerate the full candidate set.
-	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, "", policy.ModeTrash, *allowSensitive, true, 0, 0)
+	cands, auth, err := engine.ScanAndAuthorize(ctx, env, engine.SplitCSV(*agentList), *workers, "", policy.ModeTrash, *allowSensitive, true, 0, 0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: plan failed: %v\n", err)
 		return 4
 	}
 	pl := plan.New(auth)
-	out, err := pl.Build(ctx, cands, *allowSensitive)
+	// requireSensitiveConfirm is the INVERSE of allow-sensitive: when the user
+	// has NOT passed --allow-sensitive, sensitive/regret items must be held
+	// back (require a distinct acknowledgment). Passing allowSensitive straight
+	// through inverted the polarity — by default sensitive items were deletable,
+	// which violates the AGENTS.md rule that they always need explicit consent.
+	out, err := pl.Build(ctx, cands, !*allowSensitive)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: plan build failed: %v\n", err)
 		return 4
@@ -181,6 +91,13 @@ func cmdClean(args []string) int {
 	hardDelete := fs.Bool("hard", false, "permanently delete instead of moving to trash (DANGEROUS, opt-in)")
 	workers := fs.Int("workers", 8, "parallel scan workers")
 	allowSensitive := fs.Bool("allow-sensitive", false, "include sensitive/regret items")
+	// Runaway bounds: hard caps on how much a single run may delete, so a
+	// misbehaving rule (or a bad selection) cannot sweep more than intended.
+	// Both default to 0 = unbounded; pass them to bound the run. These are
+	// enforced by the policy layer (not the executor) so preview reflects the
+	// same gates a real clean would hit.
+	maxEntries := fs.Int("max-entries", 0, "cap items deleted this run (0 = unlimited)")
+	maxBytes := fs.Int64("max-bytes", 0, "cap total bytes deleted this run (0 = unlimited)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -203,13 +120,14 @@ func cmdClean(args []string) int {
 
 	// preview=false: a real (or dry-run) clean goes through the full permission
 	// gates — without --yes the confirmation token is empty and policy refuses.
-	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, confirmToken, mode, *allowSensitive, false, 0, 0)
+	cands, auth, err := engine.ScanAndAuthorize(ctx, env, engine.SplitCSV(*agentList), *workers, confirmToken, mode, *allowSensitive, false, *maxEntries, *maxBytes)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: clean scan failed: %v\n", err)
 		return 4
 	}
 	pl := plan.New(auth)
-	out, err := pl.Build(ctx, cands, *allowSensitive)
+	// Same polarity fix as cmdPlan: requireSensitiveConfirm = !allow-sensitive.
+	out, err := pl.Build(ctx, cands, !*allowSensitive)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: clean plan failed: %v\n", err)
 		return 4
