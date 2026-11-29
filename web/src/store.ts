@@ -116,3 +116,63 @@ export function groupByRisk(cands: Candidate[]): Map<Risk, Candidate[]> {
   }
   return groups;
 }
+
+/** One agent's rollup, for the per-agent grid view (`.acard`). */
+export interface AgentRollup {
+  id: string;
+  name: string;
+  color: string;
+  running: boolean;
+  home: string;
+  /** Total size of everything this agent left behind. */
+  total: number;
+  /** Size of the reclaimable (non-locked) share. */
+  reclaimable: number;
+  /** Distinct risk tiers present, biggest first — drives the stackbar. */
+  byRisk: { risk: Risk; size: number; count: number }[];
+  componentCount: number;
+}
+
+/**
+ * Roll candidates up per agent. Pure and order-stable: agents appear in first-
+ * seen order, and each agent's byRisk is sorted by size descending so the
+ * stackbar's largest segment leads. A candidate whose lockReason mentions the
+ * running-process guard marks that agent as running.
+ */
+export function rollupByAgent(cands: Candidate[]): AgentRollup[] {
+  const order: string[] = [];
+  const map = new Map<string, AgentRollup>();
+  for (const c of cands) {
+    let r = map.get(c.key.agentId);
+    if (!r) {
+      r = {
+        id: c.key.agentId,
+        name: c.agentName,
+        color: c.agentColor,
+        running: false,
+        home: "",
+        total: 0,
+        reclaimable: 0,
+        byRisk: [],
+        componentCount: 0,
+      };
+      map.set(c.key.agentId, r);
+      order.push(c.key.agentId);
+    }
+    r.total += c.size;
+    if (!c.locked) r.reclaimable += c.size;
+    if (c.locked && c.lockReason.includes("正在运行")) r.running = true;
+    const g = r.byRisk.find((x) => x.risk === c.risk);
+    if (g) {
+      g.size += c.size;
+      g.count += 1;
+    } else {
+      r.byRisk.push({ risk: c.risk, size: c.size, count: 1 });
+    }
+    r.componentCount += 1;
+  }
+  for (const r of map.values()) {
+    r.byRisk.sort((a, b) => b.size - a.size);
+  }
+  return order.map((id) => map.get(id)!);
+}

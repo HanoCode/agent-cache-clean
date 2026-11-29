@@ -1,3 +1,5 @@
+//go:build !gui
+
 // SenseScrub — an AI agent cache cleaner for macOS and Windows.
 //
 // main.go is deliberately thin, following magpie: it delegates to

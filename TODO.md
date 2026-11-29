@@ -23,29 +23,59 @@
 - [x] **废纸篓后端** —— `trash_darwin.go`(直接移入 ~/.Trash) /
       `trash_windows.go`(诚实标记 Available=false, 待 Win32 shell) /
       `trash_other.go`(拒绝删除)。遵守 `Available()`。
-- [ ] **运行中进程锁** —— 把 `proc.Procs` 喂给策略层,某个 agent 正在运行时,
-      拒绝删除它的非 `RunSafe` 数据。(接口已建，CLI 尚未注入)
+- [x] **运行中进程锁** —— 把 `proc.Procs` 喂给策略层,某个 agent 正在运行时,
+      拒绝删除它的非 `RunSafe` 数据。CLI `clean`/`plan` 经 `queryRunningAgents`
+      把检测结果注入 `policy.Input.RunningAgents`；policy 对枚举失败保守地
+      当作「正在运行」；e2e 已验证真实运行中的 agent 其数据被锁定。
 - [x] **`CapHardDelete`** —— CLI `--hard` 需与 `--yes` 同时传入，policy
       侧要求 `CapHardDelete` 能力；默认仍是移入废纸篓。
 - [x] **历史 / 撤销账本** —— `internal/history` append-only JSONL 记录
       每次清理的 moved 项与可逆窗口；`sensesearch history` 可查。
       `sensesearch undo` 从废纸篓还原（已实现，e2e 验证）。
-- [ ] **失控边界** —— policy 已有 `MaxEntries`/`MaxBytes` 字段；CLI
-      尚未暴露 flag / 默认值。
+- [x] **失控边界** —— policy 的 `MaxEntries`/`MaxBytes` 均已消费（同一把锁内
+      原子核算条目与字节，预览模式旁路以便完整枚举）；CLI 暴露
+      `clean --max-entries N --max-bytes B`（默认 0=不限）。
 - [x] **测试** —— clean 执行器测试覆盖: 后端不可用拒绝、身份漂移跳过、
       已消失文件 no-op、后端错误记失败；policy 预览/拒绝保护项测试；
       `make all` + win cross-compile + race 全绿。
 
-## M2 — GUI + 托盘 ⏳
+## M2 — GUI + 托盘 🚧 进行中
 
-- [ ] 承载设计系统的 Wails 外壳(`web/src/App.tsx` 已有脚手架)。
-- [ ] 依照 [EXPERIENCE_UX.md](docs/EXPERIENCE_UX.md) 实现各视图:扫描、
-      按 agent、分类明细、报告。
-- [ ] 用真实扫描状态驱动 **Organism**(`web/src/components/Organism.tsx`),
+- [x] **Wails 外壳 + 后端绑定** —— `wails.json`(frontend:dir=web,
+      build:tags=gui) + 根 `main_gui.go`(package main → 绑定命名空间
+      `window.go.main.App`) + `internal/gui` 后端。前端已生成 `Scan`/`Clean`
+      绑定(最小暴露)。桌面 App 可构建(`wails build` → SenseScrub.app)。
+      **架构**:新增 `internal/engine` 共享层,把 scan→authorize 管道与
+      `types.ts` JSON 契约从 CLI 下沉,GUI 与 CLI 复用**同一条 policy 门**
+      (结构性保证,不是两份会漂移的复制)。
+      **安全**:`Clean(confirm,...)` 不带 confirm 即 dry-run(与 CLI `--yes`
+      一致);trash 后端不可用则拒绝,绝不退回硬删;GUI 测试覆盖未确认 dry-run、
+      trash 不可用拒绝、预算上限。
+- [x] **组件样式表** —— 从原型 `docs/sensesearch-experience.html` 提取全部
+      组件规则到 `web/src/components/components.css`(~330 行)，接入 `main.tsx`
+      (tokens 先加载)。此前 React 组件引用的类(`.app`/`.tbl`/`.cb`/`.org-*`
+      等)完全没有样式，UI 是无样式的。构建产物 CSS 2.8KB→26.66KB。
+- [x] **清理主流程(黄金路径)** —— `App.tsx` 接上 `Clean` 绑定:操作栏加
+      「清理所选」→ 确认弹窗(按风险分组列路径 + 「进废纸篓·可撤销」承诺 +
+      敏感项单独警示)→ `confirm=true` 才真正删除 → 结果 Toast + 刷新。
+      `confirm` 只在用户点确认后才传，结构上不可能误删。
+- [x] 用真实扫描状态驱动 **Organism**(`web/src/components/Organism.tsx`)，
       替换掉当前的 fixture。
-- [ ] 菜单栏托盘。
+- [ ] 菜单栏托盘 — ⛔ **阻塞**: Wails v2.16.0 的系统托盘仍是 onhold
+      (`pkg/buildassets/onhold/tray`)，`options.App` 无挂载点、runtime 无公开
+      API。需等 Wails 正式发布 tray，或引入第三方 systray 库（需先在 docs/
+      设计并说明依赖理由，依 AGENTS.md）。
 - [x] 移除虚拟数据(`fixture.ts` 已删除)；App 现从 Wails 绑定或
       `web/public/scan.json` 加载真实扫描数据。
+- [x] **三视图 + 侧栏导航** —— `App.tsx` 加 `.nav` 侧栏(首页/Agent/缓存明细，
+      带 badge 计数) + 视图切换。新增 `store.rollupByAgent`(纯函数，按 agent
+      聚合 size/可回收/风险构成，从 `lockReason` 推导 running 态)驱动
+      首页 hero 与 `.acard` agent 网格(含 `.stackbar` 风险构成条 + `.legend`)。
+      agents-mini 列表点击可下钻到单 agent。
+- [x] **历史视图** —— 后端 `internal/gui` 加 `History()`(读 `history.Store.List`
+      + `Reversible`)，转发到 `window.go.main.App.History`(最小暴露)；前端加
+      `.nav` 历史项 + 懒加载 `HistoryView`(`.hist`/`.hist-s`/`.hist-d`，显示
+      回收量/项数/可撤销状态)。与 CLI `history` 共用同一 JSON 契约。
 - [ ] **存储占比视图** —— [STORAGE_MAP.md](docs/STORAGE_MAP.md) 里的
       可下钻 treemap;需要后端提供 `Aggregate(root, candidates) StorageNode`。
 

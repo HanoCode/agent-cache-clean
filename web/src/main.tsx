@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./design/tokens.css";
+import "./components/components.css";
 
 // The Wails runtime injects `window.go` bindings at build time.
 // In dev (`npm run dev`) with no Wails backend, App loads /scan.json if present

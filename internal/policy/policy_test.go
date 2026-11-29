@@ -111,6 +111,26 @@ func TestAuthorize_SensitiveNeedsDistinctConfirm(t *testing.T) {
 	}
 }
 
+// The polarity guard: requireSensitiveConfirm=true must HOLD sensitive/regret
+// items back (they still need the distinct acknowledgment), never delete them.
+// This is the safe default — the CLI passes `!allow-sensitive`, so a plain
+// `clean --yes` (without --allow-sensitive) keeps sensitive items out of the
+// plan. A bug that inverts this would silently make credentials-adjacent data
+// deletable by default (AGENTS.md: sensitive items always need explicit
+// consent). Locked here so it can never drift.
+func TestAuthorizeAll_RequireSensitiveConfirmHoldsBack(t *testing.T) {
+	for _, risk := range []domain.Risk{domain.RiskSensitive, domain.RiskRegret} {
+		a := New(guard(t), baseIn())
+		deletable, skipped := a.AuthorizeAll([]domain.Candidate{cand(risk)}, true)
+		if len(deletable) != 0 {
+			t.Fatalf("risk %v: requireSensitiveConfirm=true must not authorize deletion, got %d deletable", risk, len(deletable))
+		}
+		if len(skipped) != 1 {
+			t.Fatalf("risk %v: expected the sensitive item held back as skipped, got %d", risk, len(skipped))
+		}
+	}
+}
+
 func TestAuthorize_HardDeleteRequiresCapability(t *testing.T) {
 	in := baseIn()
 	in.Mode = ModeHardDelete
@@ -144,6 +164,53 @@ func TestAuthorize_RecentItemSkippedBySafetyGate(t *testing.T) {
 	d := a.Authorize(c)
 	if d.Effect != Skip {
 		t.Fatalf("expected Skip for a recent item, got %v (%s)", d.Effect, d.Reason)
+	}
+}
+
+// Runaway-budget guard: a single run cannot exceed its entry or byte cap. The
+// budget is a deletion-time bound (it sits inside the confirmation gate, so
+// preview mode bypasses it and still enumerates everything). Zero on a cap
+// disables that bound.
+func TestAuthorize_RunawayBudget_EntriesAndBytes(t *testing.T) {
+	mk := func() domain.Candidate {
+		c := cand(domain.RiskSafe)
+		c.Size = 100
+		return c
+	}
+
+	// Entry cap: 3rd item refused.
+	in := baseIn()
+	in.MaxEntries = 2
+	a := New(guard(t), in)
+	for i := 0; i < 2; i++ {
+		if d := a.Authorize(mk()); d.Effect != Allow {
+			t.Fatalf("item %d: expected Allow, got %v (%s)", i, d.Effect, d.Reason)
+		}
+	}
+	if d := a.Authorize(mk()); d.Effect != Skip {
+		t.Fatalf("3rd item should exceed entry budget, got %v (%s)", d.Effect, d.Reason)
+	}
+
+	// Byte cap: 3rd item (300 bytes) refused against a 250-byte budget.
+	in2 := baseIn()
+	in2.MaxBytes = 250
+	a2 := New(guard(t), in2)
+	for i := 0; i < 2; i++ {
+		if d := a2.Authorize(mk()); d.Effect != Allow {
+			t.Fatalf("byte test item %d: expected Allow, got %v (%s)", i, d.Effect, d.Reason)
+		}
+	}
+	if d := a2.Authorize(mk()); d.Effect != Skip {
+		t.Fatalf("3rd item should exceed byte budget, got %v (%s)", d.Effect, d.Reason)
+	}
+
+	// Zero caps disable the bound: many large items all pass.
+	in3 := baseIn()
+	a3 := New(guard(t), in3)
+	for i := 0; i < 50; i++ {
+		if d := a3.Authorize(mk()); d.Effect != Allow {
+			t.Fatalf("unbounded item %d: expected Allow, got %v (%s)", i, d.Effect, d.Reason)
+		}
 	}
 }
 

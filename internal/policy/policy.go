@@ -113,8 +113,14 @@ type Authorizer struct {
 	// seen counts items already authorized this run, used by the runaway
 	// budget guard. Guarded by mu because Authorize may be called
 	// concurrently from the executor.
-	mu   sync.Mutex
-	seen int
+	// Budget accounting for the runaway guard. Both are guarded by mu because
+	// Authorize may be called concurrently (bounded scan workers). seen counts
+	// authorized entries; bytesSeen sums their sizes. Zero caps disable the
+	// respective bound (MaxEntries==0 disables the entry cap, MaxBytes==0 the
+	// byte cap).
+	mu        sync.Mutex
+	seen      int
+	bytesSeen int64
 }
 
 // New builds an Authorizer for one run. guard is the safety oracle (already
@@ -185,17 +191,28 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 			return Decision{Effect: Skip, Reason: "未授权移入废纸篓"}
 		}
 
-		// Runaway budget: count items already authorized this run against the
-		// cap. Zero disables the bound.
-		if a.in.MaxEntries > 0 {
-			a.mu.Lock()
-			a.seen++
-			n := a.seen
+		// Runaway budget: bound a single run by both entry count and total
+		// bytes, so a misbehaving selection (or a rule that matches far more
+		// than intended) cannot silently sweep the whole home directory. Each
+		// authorized item increments both counters under one lock, so an item
+		// is only ever counted once against either cap. A zero cap disables
+		// that bound (MaxEntries==0 -> no entry cap, MaxBytes==0 -> no byte
+		// cap). Checked before the increment so the cap itself is never
+		// exceeded: the item that would cross the line is refused, not the
+		// next. It lives inside the confirmation gate, so preview mode (which
+		// must enumerate everything) bypasses it.
+		a.mu.Lock()
+		if a.in.MaxEntries > 0 && a.seen+1 > a.in.MaxEntries {
 			a.mu.Unlock()
-			if n > a.in.MaxEntries {
-				return Decision{Effect: Skip, Reason: "超出本次运行条目预算"}
-			}
+			return Decision{Effect: Skip, Reason: "超出本次运行条目预算"}
 		}
+		if a.in.MaxBytes > 0 && a.bytesSeen+c.Size > a.in.MaxBytes {
+			a.mu.Unlock()
+			return Decision{Effect: Skip, Reason: "超出本次运行字节预算"}
+		}
+		a.seen++
+		a.bytesSeen += c.Size
+		a.mu.Unlock()
 	}
 
 	// ---- Gate 4 echo: risk tiers needing distinct acknowledgment ----
