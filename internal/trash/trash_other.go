@@ -21,6 +21,6 @@ func (OtherTrash) Name() string { return "unavailable" }
 
 func (OtherTrash) Available() bool { return false }
 
-func (OtherTrash) Move(ctx context.Context, paths []string) ([]string, error) {
+func (OtherTrash) Move(ctx context.Context, paths []string) ([]Entry, error) {
 	return nil, errors.New("no trash backend on this platform; refusing to delete")
 }

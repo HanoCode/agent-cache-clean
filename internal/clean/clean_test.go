@@ -22,12 +22,16 @@ type fakeTrash struct {
 	err       error
 }
 
-func (f *fakeTrash) Move(_ context.Context, paths []string) ([]string, error) {
+func (f *fakeTrash) Move(_ context.Context, paths []string) ([]trash.Entry, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	f.moved = append(f.moved, paths...)
-	return paths, nil
+	out := make([]trash.Entry, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, trash.Entry{OriginalPath: p, TrashedName: p + ".trashed"})
+	}
+	return out, nil
 }
 func (f *fakeTrash) Name() string    { return f.name }
 func (f *fakeTrash) Available() bool { return f.available }

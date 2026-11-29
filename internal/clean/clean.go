@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
@@ -90,17 +91,19 @@ func (e *Executor) Run(ctx context.Context, plan *domain.CleanupPlan) (*Report, 
 	}
 
 	moved, moveErr := e.bin.Move(ctx, toMove)
-	movedSet := make(map[string]bool, len(moved))
+	movedByOriginal := make(map[string]trash.Entry, len(moved))
 	for _, m := range moved {
-		movedSet[m] = true
+		movedByOriginal[m.OriginalPath] = m
 	}
 
 	// Build the record from what actually moved; classify the rest.
 	for _, snap := range plan.Entries {
+		ent, ok := movedByOriginal[snap.Path]
 		switch {
-		case movedSet[snap.Path]:
+		case ok:
 			movedItems = append(movedItems, domain.CleanupItem{
 				Original: snap.Path,
+				Trashed:  ent.TrashedName,
 				Size:     snap.Size,
 			})
 			reclaimed += snap.Size
@@ -182,3 +185,36 @@ func firstErr(err error, path string) error {
 // retention is the advertised undo window. The OS may purge the trash sooner;
 // this is best-effort and shown to the user (DESIGN.md: "保留 30 天").
 const retention = 30 * 24 * time.Hour
+
+// UndoReport summarizes an undo run.
+type UndoReport struct {
+	Restored []string
+	Missing  []string // trashed item no longer present (already purged)
+	Failed   []Failure
+}
+
+// Undo reverses a cleanup record by moving each item back from its trashed
+// location to its original path. Items whose trashed copy is gone (already
+// purged by the OS) are reported Missing, not Failed. A missing parent dir
+// for the original path is recreated.
+func (e *Executor) Undo(rec domain.CleanupRecord) *UndoReport {
+	rep := &UndoReport{}
+	for _, it := range rec.Items {
+		if it.Trashed == "" {
+			rep.Missing = append(rep.Missing, it.Original)
+			continue
+		}
+		if _, err := os.Lstat(it.Trashed); err != nil {
+			rep.Missing = append(rep.Missing, it.Original)
+			continue
+		}
+		dir := filepath.Dir(it.Original)
+		_ = os.MkdirAll(dir, 0o755)
+		if err := os.Rename(it.Trashed, it.Original); err != nil {
+			rep.Failed = append(rep.Failed, Failure{Path: it.Original, Err: err})
+			continue
+		}
+		rep.Restored = append(rep.Restored, it.Original)
+	}
+	return rep
+}

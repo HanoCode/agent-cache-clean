@@ -64,6 +64,20 @@ func Builtins(env paths.Env) *Registry {
 // All returns every built-in agent in display order.
 func (r *Registry) All() []*Agent { return r.agents }
 
+// Agents is an alias for All, provided for plugin.Registry compatibility.
+func (r *Registry) Agents() []*Agent { return r.agents }
+
+// NewFromAgents builds a Registry from an already-resolved agent slice.
+// Used by the plugin system to assemble merged definitions. The caller
+// is responsible for setting AbsHome on each agent.
+func NewFromAgents(agents []*Agent) *Registry {
+	byID := make(map[string]*Agent, len(agents))
+	for _, a := range agents {
+		byID[a.ID] = a
+	}
+	return &Registry{agents: agents, byID: byID}
+}
+
 // Find resolves an agent by ID or alias.
 func (r *Registry) Find(idOrAlias string) (*Agent, bool) {
 	if a, ok := r.byID[idOrAlias]; ok {

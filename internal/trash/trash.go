@@ -19,10 +19,10 @@ import "context"
 
 // Trash moves paths to the operating system's trash.
 type Trash interface {
-	// Move sends each path to the trash. It returns the paths that were
-	// moved (for the undo ledger) and any per-path errors. A failure on one
-	// path does not abort the others.
-	Move(ctx context.Context, paths []string) (moved []string, err error)
+	// Move sends each path to the trash. It returns an Entry for each path
+	// that was successfully moved (OriginalPath + TrashedName for undo) and
+	// any per-path error. A failure on one path does not abort the others.
+	Move(ctx context.Context, paths []string) (moved []Entry, err error)
 
 	// Name identifies the backend in reports (e.g. "macOS Trash",
 	// "Windows Recycle Bin").

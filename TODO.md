@@ -29,7 +29,7 @@
       侧要求 `CapHardDelete` 能力；默认仍是移入废纸篓。
 - [x] **历史 / 撤销账本** —— `internal/history` append-only JSONL 记录
       每次清理的 moved 项与可逆窗口；`sensesearch history` 可查。
-      (恢复命令 `undo` 待补)
+      `sensesearch undo` 从废纸篓还原（已实现，e2e 验证）。
 - [ ] **失控边界** —— policy 已有 `MaxEntries`/`MaxBytes` 字段；CLI
       尚未暴露 flag / 默认值。
 - [x] **测试** —— clean 执行器测试覆盖: 后端不可用拒绝、身份漂移跳过、

@@ -18,6 +18,7 @@ import (
 
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
+	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/registry"
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 )
@@ -42,6 +43,10 @@ func Main(args []string) int {
 		return cmdClean(args[1:])
 	case "history":
 		return cmdHistory(args[1:])
+	case "undo":
+		return cmdUndo(args[1:])
+	case "plugins":
+		return cmdPlugins(args[1:])
 	case "schema":
 		return cmdSchema()
 	case "version":
@@ -106,7 +111,7 @@ func cmdAgents(args []string) int {
 	}
 
 	env := paths.OS()
-	reg := registry.Builtins(env)
+	reg := plugin.LoadFromEnv(env).Build(env)
 
 	var list []*registry.Agent
 	if *all {
@@ -154,7 +159,7 @@ func cmdScan(args []string) int {
 	}
 
 	env := paths.OS()
-	reg := registry.Builtins(env)
+	reg := plugin.LoadFromEnv(env).Build(env)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()

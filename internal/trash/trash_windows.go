@@ -34,7 +34,7 @@ func (WindowsTrash) Name() string { return "Windows Recycle Bin (staging)" }
 // pretending a staging rename is a real recycle.
 func (WindowsTrash) Available() bool { return false }
 
-func (WindowsTrash) Move(ctx context.Context, paths []string) ([]string, error) {
+func (WindowsTrash) Move(ctx context.Context, paths []string) ([]Entry, error) {
 	return nil, fmt.Errorf("windows recycle bin backend not yet wired; refusing to move (Available=false)")
 }
 

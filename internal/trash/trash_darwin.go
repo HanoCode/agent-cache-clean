@@ -31,12 +31,12 @@ func (DarwinTrash) Available() bool {
 	return err == nil
 }
 
-func (DarwinTrash) Move(ctx context.Context, paths []string) ([]string, error) {
+func (DarwinTrash) Move(ctx context.Context, paths []string) ([]Entry, error) {
 	dir, err := trashDir()
 	if err != nil {
 		return nil, err
 	}
-	var moved []string
+	var moved []Entry
 	var firstErr error
 	for _, p := range paths {
 		if err := ctx.Err(); err != nil {
@@ -49,10 +49,31 @@ func (DarwinTrash) Move(ctx context.Context, paths []string) ([]string, error) {
 			}
 			continue
 		}
-		_ = dst
-		moved = append(moved, p)
+		var sz int64
+		if fi, statErr := os.Lstat(dst); statErr == nil {
+			if fi.IsDir() {
+				sz = dirSize(dst)
+			} else {
+				sz = fi.Size()
+			}
+		}
+		moved = append(moved, Entry{OriginalPath: p, TrashedName: dst, Size: sz, MovedAt: time.Now().UTC().Format(time.RFC3339)})
 	}
 	return moved, firstErr
+}
+
+func dirSize(root string) int64 {
+	var n int64
+	_ = filepath.WalkDir(root, func(_ string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if fi, e := d.Info(); e == nil {
+			n += fi.Size()
+		}
+		return nil
+	})
+	return n
 }
 
 func trashDir() (string, error) {

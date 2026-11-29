@@ -26,8 +26,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/history"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 	"github.com/HanoCode/agent-cache-clean/internal/plan"
+	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/policy"
-	"github.com/HanoCode/agent-cache-clean/internal/registry"
 	"github.com/HanoCode/agent-cache-clean/internal/safety"
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
@@ -46,7 +46,7 @@ func safetyGuard(env paths.Env) *safety.Guard {
 // token is empty unless --yes was passed, so policy structurally refuses to
 // authorize an unconfirmed run.
 func scanAndAuthorize(ctx context.Context, env paths.Env, agents []string, workers int, confirmToken string, mode policy.Mode, allowSensitive bool, preview bool) ([]domain.Candidate, *policy.Authorizer, error) {
-	reg := registry.Builtins(env)
+	reg := plugin.LoadFromEnv(env).Build(env)
 	sc := scan.New(scan.Options{Env: env, Workers: workers})
 	res, err := sc.Run(ctx, reg, agents)
 	if err != nil {
