@@ -60,6 +60,9 @@ func (a *App) Clean(
 // History lists past cleanups and whether each is still reversible (read-only).
 func (a *App) History() (gui.HistoryResult, error) { return a.backend.History() }
 
+// Storage builds the storage-occupancy tree for the treemap view (read-only).
+func (a *App) Storage() (engine.StorageNode, error) { return a.backend.Storage() }
+
 // startup hands the Wails runtime context to the backend.
 func (a *App) startup(ctx context.Context) { a.backend.Start(ctx) }
 

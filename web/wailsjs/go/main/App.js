@@ -13,3 +13,7 @@ export function History() {
 export function Scan() {
   return window['go']['main']['App']['Scan']();
 }
+
+export function Storage() {
+  return window['go']['main']['App']['Storage']();
+}

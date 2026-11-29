@@ -140,6 +140,54 @@ export namespace engine {
 		    return a;
 		}
 	}
+	export class StorageNode {
+	    id: string;
+	    name: string;
+	    path: string;
+	    size: number;
+	    fileCount: number;
+	    children: StorageNode[];
+	    agent: string;
+	    kind: string;
+	    risk: string;
+	    locked: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StorageNode(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.size = source["size"];
+	        this.fileCount = source["fileCount"];
+	        this.children = this.convertValues(source["children"], StorageNode);
+	        this.agent = source["agent"];
+	        this.kind = source["kind"];
+	        this.risk = source["risk"];
+	        this.locked = source["locked"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 
 }

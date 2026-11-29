@@ -76,8 +76,12 @@
       + `Reversible`)，转发到 `window.go.main.App.History`(最小暴露)；前端加
       `.nav` 历史项 + 懒加载 `HistoryView`(`.hist`/`.hist-s`/`.hist-d`，显示
       回收量/项数/可撤销状态)。与 CLI `history` 共用同一 JSON 契约。
-- [ ] **存储占比视图** —— [STORAGE_MAP.md](docs/STORAGE_MAP.md) 里的
-      可下钻 treemap;需要后端提供 `Aggregate(root, candidates) StorageNode`。
+- [x] **存储占比视图** —— 后端 `engine.Aggregate`(把扁平 candidates 按显示路径
+      段重建为树，size 向上累加、最高风险 + locked 向上传播;含聚合/传播测试)
+      + `internal/gui.Storage()` 绑定。前端加「存储」nav 项 + 可下钻
+      `StorageView`(size 占比条、按最坏风险着色、面包屑回退)。复用现有风险色
+      调色板，未引入新 CSS 类。(STORAGE_MAP.md 的嵌套 squarify 布局留作后续
+      视觉增强；当前用可下钻列表表达同样的「整体→模块→子模块」阅读方式。)
 
 ## M3 — 插件系统 ⏳
 

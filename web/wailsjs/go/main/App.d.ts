@@ -8,3 +8,5 @@ export function Clean(arg1:boolean,arg2:boolean,arg3:boolean,arg4:number,arg5:nu
 export function History():Promise<gui.HistoryResult>;
 
 export function Scan():Promise<engine.ScanJSON>;
+
+export function Storage():Promise<engine.StorageNode>;

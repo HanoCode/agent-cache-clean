@@ -77,6 +77,21 @@ type BackendApp = {
     maxBytes: number;
   }) => Promise<CleanResult>;
   History?: () => Promise<{ records: HistoryRecord[]; count: number }>;
+  Storage?: () => Promise<StorageNode>;
+};
+
+/** One node of the storage-occupancy tree (mirrors engine.StorageNode). */
+type StorageNode = {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  fileCount: number;
+  children: StorageNode[];
+  agent: string;
+  kind: string;
+  risk: string;
+  locked: boolean;
 };
 
 declare global {
@@ -274,6 +289,130 @@ function fmtTime(iso: string): string {
   return isNaN(d.getTime()) ? iso : d.toLocaleString();
 }
 
+/**
+ * StorageView — a drill-down view of what is occupying space (STORAGE_MAP.md).
+ * Shows the current node's children as size-proportional rows; clicking a row
+ * drills in, and a breadcrumb path lets you jump back to any ancestor. The
+ * backend rolls sizes up parent-ward and propagates the highest risk, so each
+ * row colors by its worst-case tier (same global risk palette as the main UI).
+ */
+function StorageView({
+  root,
+  drill,
+  setDrill,
+  loading,
+  err,
+  onReload,
+}: {
+  root: StorageNode | null;
+  drill: StorageNode[];
+  setDrill: (path: StorageNode[]) => void;
+  loading: boolean;
+  err: string | null;
+  onReload: () => void;
+}) {
+  if (loading) {
+    return <div className="empty-state" role="status">正在统计占用…</div>;
+  }
+  if (err) {
+    return (
+      <div className="empty-state err">
+        <p>统计失败：{err}</p>
+        <button className="btn" onClick={onReload}>重试</button>
+      </div>
+    );
+  }
+  if (!root) {
+    return <div className="empty-state"><p>没有存储数据。</p></div>;
+  }
+
+  const current = drill.length > 0 ? drill[drill.length - 1] : root;
+  const children = [...current.children].sort((a, b) => b.size - a.size);
+  const parentSize = current.size || 1;
+  // Breadcrumb = root plus the drill path, so you can jump to any ancestor.
+  const crumbs = [root, ...drill];
+
+  return (
+    <>
+      <header className="ph">
+        <div className="ph-t">
+          <h1>{current.name}</h1>
+          <p>{humanSize(current.size)} · {current.fileCount} 个文件 · 点击条目下钻</p>
+        </div>
+      </header>
+
+      {/* Breadcrumb: click any ancestor to jump back to that level. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12, alignItems: "center" }}>
+        {crumbs.map((n, i) => (
+          <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {i > 0 && <span style={{ color: "var(--ink-3)" }}>›</span>}
+            <button
+              className="btn btn-g btn-sm"
+              onClick={() => setDrill(crumbs.slice(0, i + 1).slice(1))}
+              style={{ opacity: i === crumbs.length - 1 ? 1 : 0.7 }}
+            >
+              {n.name}
+            </button>
+          </span>
+        ))}
+      </div>
+
+      {children.length === 0 ? (
+        <div className="empty-state"><p>这一层没有更深的条目。</p></div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {children.map((c) => {
+            const meta = RISK_META[(c.risk as Candidate["risk"]) ?? "unknown"];
+            const pct = Math.round((c.size / parentSize) * 100);
+            return (
+              <button
+                key={c.id}
+                onClick={() => setDrill([...drill, c])}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr auto",
+                  gap: 12,
+                  alignItems: "center",
+                  textAlign: "left",
+                  background: "var(--card)",
+                  border: "1px solid var(--line)",
+                  borderRadius: "var(--r-md)",
+                  padding: "10px 14px",
+                  cursor: c.children.length > 0 ? "pointer" : "default",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                    <span className={`risk ${meta.cls}`}><i />{meta.emoji}</span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {c.name}
+                      {c.locked && <span className="chip chip-lock">锁定</span>}
+                    </span>
+                  </div>
+                  {/* Size-proportional bar; colored by the worst risk in the subtree. */}
+                  <div style={{ height: 6, background: "var(--hover)", borderRadius: 3, overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${Math.max(pct, 1)}%`,
+                        height: "100%",
+                        background: `var(--${meta.cls.replace("r-", "")})`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div className="val">{humanSize(c.size)}</div>
+                  <div className="hint">{pct}%</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function App() {
   const [prefs] = useState<Preferences>(DEFAULT_PREFS);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -288,9 +427,9 @@ export function App() {
   const [cleanErr, setCleanErr] = useState<string | null>(null);
   // Active view. The sidebar nav switches between them; the table view is the
   // flat "缓存明细" list, the agent view rolls candidates up per agent.
-  const [view, setView] = useState<"home" | "agents" | "details" | "history">(
-    "details",
-  );
+  const [view, setView] = useState<
+    "home" | "agents" | "details" | "history" | "storage"
+  >("details");
   const [agentFilter, setAgentFilter] = useState<string | null>(null);
   // Past cleanups, loaded on demand when the history view opens.
   const [history, setHistory] = useState<HistoryRecord[] | null>(null);
@@ -340,6 +479,34 @@ export function App() {
   useEffect(() => {
     if (view === "history" && history === null) void loadHistory();
   }, [view, history, loadHistory]);
+
+  // Storage tree + current drill-down path. Loaded lazily when the view opens.
+  const [storageRoot, setStorageRoot] = useState<StorageNode | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [storageErr, setStorageErr] = useState<string | null>(null);
+  const [drill, setDrill] = useState<StorageNode[]>([]);
+
+  const loadStorage = useCallback(async () => {
+    const fn = backend()?.Storage;
+    if (!fn) {
+      setStorageErr("桌面后端未就绪");
+      return;
+    }
+    setStorageLoading(true);
+    setStorageErr(null);
+    try {
+      setStorageRoot(await fn());
+      setDrill([]);
+    } catch (e) {
+      setStorageErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStorageLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view === "storage" && storageRoot === null) void loadStorage();
+  }, [view, storageRoot, loadStorage]);
 
   const mood = useMemo(
     () => deriveMood(candidates, selected),
@@ -499,6 +666,18 @@ export function App() {
             </svg>
             历史
           </button>
+          <button
+            className={view === "storage" ? "on" : undefined}
+            onClick={() => setView("storage")}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <rect x="3" y="3" width="7" height="7" />
+              <rect x="14" y="3" width="7" height="7" />
+              <rect x="14" y="14" width="7" height="7" />
+              <rect x="3" y="14" width="7" height="7" />
+            </svg>
+            存储
+          </button>
         </nav>
 
         {rollups.length > 0 && (
@@ -598,7 +777,16 @@ export function App() {
           </header>
         )}
 
-        {view === "history" ? (
+        {view === "storage" ? (
+          <StorageView
+            root={storageRoot}
+            drill={drill}
+            setDrill={setDrill}
+            loading={storageLoading}
+            err={storageErr}
+            onReload={() => void loadStorage()}
+          />
+        ) : view === "history" ? (
           <HistoryView
             records={history}
             loading={historyLoading}

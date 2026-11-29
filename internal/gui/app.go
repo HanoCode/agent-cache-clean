@@ -268,3 +268,19 @@ func (a *App) History() (HistoryResult, error) {
 	}
 	return HistoryResult{Records: out, Count: len(out)}, nil
 }
+
+// Storage builds the storage-occupancy tree the treemap view renders. It runs
+// a read-only scan and aggregates the candidates by display-path segments.
+// Read-only: nothing is modified. Mirrors docs/STORAGE_MAP.md §2.
+func (a *App) Storage() (engine.StorageNode, error) {
+	ctx, cancel := a.ctxOrTimeout()
+	defer cancel()
+
+	reg := plugin.LoadFromEnv(a.env).Build(a.env)
+	sc := scan.New(scan.Options{Env: a.env, Workers: 8})
+	res, err := sc.Run(ctx, reg, nil)
+	if err != nil {
+		return engine.StorageNode{}, err
+	}
+	return engine.Aggregate(res.Candidates), nil
+}
