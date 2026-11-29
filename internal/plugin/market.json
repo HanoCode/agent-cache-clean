@@ -1,0 +1,22 @@
+{
+  "plugins": [
+    {
+      "id": "demo-agent",
+      "name": "Demo Agent",
+      "version": "0.1.0",
+      "kind": "declarative",
+      "summary": {
+        "en": "A fictional 'DemoAgent' cache topology. Installable demo for the plugin lifecycle; resolves to nothing on a real machine.",
+        "zh": "虚构的 DemoAgent 缓存拓扑。插件生命周期的可安装示例；在真实机器上不指向任何目录。"
+      },
+      "author": "SenseScrub",
+      "license": "MIT",
+      "download": {
+        "universal": {
+          "url": "https://raw.githubusercontent.com/HanoCode/agent-cache-clean-market/main/dist/demo-agent-0.1.0.tar.gz",
+          "sha512": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    }
+  ]
+}

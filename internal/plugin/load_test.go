@@ -123,7 +123,9 @@ spec: { components: [] }
 	}
 	failed := 0
 	for _, st := range statuses {
-		if st.State == "failed" { failed++ }
+		if st.State == "failed" {
+			failed++
+		}
 	}
 	if failed != 1 {
 		t.Fatalf("expected 1 failed status, got %d", failed)

@@ -16,7 +16,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/HanoCode/agent-cache-clean/internal/domain"
+	"github.com/HanoCode/agent-cache-clean/internal/engine"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/registry"
@@ -75,6 +75,9 @@ Commands:
                     WITHOUT --yes this is a dry preview (nothing is deleted).
                     --hard permanently deletes instead (DANGEROUS, opt-in).
   history           list past cleanups and whether each is still reversible
+  undo              restore a cleanup from the trash
+  plugins <cmd>     manage plugin packages (see 'plugins help')
+                    list | validate | dir | install | uninstall | update | market | enable | disable
   schema            print the machine-readable command surface
   version           print the version
 
@@ -85,8 +88,15 @@ Safety:
   for undo. If the trash backend is unavailable, clean refuses rather than
   falling back to a hard delete.
 
+  Plugins can only ADD or TIGHTEN agent rules — never weaken them. A native
+  plugin runs in an isolated subprocess and has NO deletion authority; every
+  deletion still goes through clean. Only 'plugins install' (market/https),
+  'plugins update' and 'plugins market refresh' touch the network — and only
+  when you type them. Nothing is ever sent in the background, and no scanned
+  path or file content is ever uploaded. See plugins.md.
+
 Exit codes:
-  0 success   2 bad flag   3 unknown command   4 scan/plan error   5 clean refused
+  0 success   2 bad flag   3 unknown command   4 operation error   5 clean refused
 `)
 	return 0
 }
@@ -153,9 +163,7 @@ func cmdScan(args []string) int {
 
 	opts := scanOptions{pretty: *pretty, workers: *workers}
 	if *agentList != "" {
-		for _, id := range splitCSV(*agentList) {
-			opts.agents = append(opts.agents, id)
-		}
+		opts.agents = append(opts.agents, engine.SplitCSV(*agentList)...)
 	}
 
 	env := paths.OS()
@@ -171,116 +179,10 @@ func cmdScan(args []string) int {
 		return 4
 	}
 
-	cands := make([]candidateJSON, 0, len(res.Candidates))
-	var totalSize int64
-	var safeSize, guardedSize int64
-	var locked int
-	for _, c := range res.Candidates {
-		cands = append(cands, toCandidateJSON(c))
-		totalSize += c.Size
-		if c.Locked {
-			locked++
-			guardedSize += c.Size
-		} else if c.Selected {
-			safeSize += c.Size
-		}
-	}
-
-	errList := make([]string, 0, len(res.Errors))
-	for _, e := range res.Errors {
-		errList = append(errList, e.Path+": "+e.Err.Error())
-	}
-
-	doc := map[string]any{
-		"generatedAt": time.Now().UTC().Format(time.RFC3339),
-		"note":        "read-only scan; nothing was modified or deleted",
-		"totals": map[string]any{
-			"candidates":   len(cands),
-			"totalSize":    totalSize,
-			"selectedSize": safeSize,
-			"guardedSize":  guardedSize,
-			"locked":       locked,
-			"readErrors":   len(res.Errors),
-		},
-		"candidates": cands,
-		"errors":     errList,
-	}
+	// Serialize through the shared engine mapper so the CLI JSON and the GUI's
+	// App.Scan binding are the same contract (web/src/types.ts).
+	doc := engine.ToScanJSON(res, time.Now())
 	return emit(doc)
-}
-
-// candidateJSON mirrors web/src/types.ts Candidate — the single contract
-// between the Go engine and the React frontend. Keep in sync.
-type targetKeyJSON struct {
-	AgentID     string `json:"agentId"`
-	ComponentID string `json:"componentId"`
-	TargetID    string `json:"targetId"`
-}
-
-type candidateJSON struct {
-	Key          targetKeyJSON `json:"key"`
-	AgentName    string        `json:"agentName"`
-	AgentColor   string        `json:"agentColor"`
-	Kind         string        `json:"kind"`
-	ComponentID  string        `json:"componentId"`
-	TargetID     string        `json:"targetId"`
-	ResolvedPath string        `json:"resolvedPath"`
-	DisplayPath  string        `json:"displayPath"`
-	Risk         string        `json:"risk"`
-	Size         int64         `json:"size"`
-	Files        int           `json:"files"`
-	ModTime      string        `json:"modTime"`
-	AgeBucket    string        `json:"ageBucket"`
-	Selected     bool          `json:"selected"`
-	Locked       bool          `json:"locked"`
-	LockReason   string        `json:"lockReason"`
-	Description  string        `json:"description"`
-	RunSafe      bool          `json:"runSafe"`
-}
-
-func toCandidateJSON(c domain.Candidate) candidateJSON {
-	mt := ""
-	if !c.ModTime.IsZero() {
-		mt = c.ModTime.UTC().Format(time.RFC3339)
-	}
-	return candidateJSON{
-		Key: targetKeyJSON{
-			AgentID:     c.Key.AgentID,
-			ComponentID: c.Key.ComponentID,
-			TargetID:    c.Key.TargetID,
-		},
-		AgentName:    c.AgentName,
-		AgentColor:   c.AgentColor,
-		Kind:         string(c.Kind),
-		ComponentID:  c.ComponentID,
-		TargetID:     c.TargetID,
-		ResolvedPath: c.ResolvedPath,
-		DisplayPath:  c.DisplayPath,
-		Risk:         string(c.Risk),
-		Size:         c.Size,
-		Files:        c.Files,
-		ModTime:      mt,
-		AgeBucket:    ageBucketName(c.AgeBucket),
-		Selected:     c.Selected,
-		Locked:       c.Locked,
-		LockReason:   c.LockReason,
-		Description:  c.Description,
-		RunSafe:      c.RunSafe,
-	}
-}
-
-func ageBucketName(b domain.AgeBucket) string {
-	switch b {
-	case domain.AgeToday:
-		return "today"
-	case domain.AgeWeek:
-		return "week"
-	case domain.AgeMonth:
-		return "month"
-	case domain.AgeQuarter:
-		return "quarter"
-	default:
-		return "older"
-	}
 }
 
 // emit writes exactly one JSON document to stdout.
@@ -292,23 +194,4 @@ func emit(v any) int {
 		return 4
 	}
 	return 0
-}
-
-func splitCSV(s string) []string {
-	var out []string
-	cur := ""
-	for _, r := range s {
-		if r == ',' || r == ' ' {
-			if cur != "" {
-				out = append(out, cur)
-				cur = ""
-			}
-			continue
-		}
-		cur += string(r)
-	}
-	if cur != "" {
-		out = append(out, cur)
-	}
-	return out
 }

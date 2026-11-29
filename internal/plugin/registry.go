@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"sync"
 
@@ -25,6 +26,15 @@ type Registry struct {
 
 // New creates an empty plugin registry.
 func New() *Registry { return &Registry{} }
+
+// AddPlugin registers a plugin WITHOUT synthesizing an ok status. Callers that
+// supply their own per-plugin Status (e.g. the installed-plugin loader) use this
+// to avoid the plugin being counted twice in Statuses().
+func (r *Registry) AddPlugin(p Plugin) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.plugins = append(r.plugins, p)
+}
 
 // Add registers a plugin. It is safe to call before Build.
 func (r *Registry) Add(p Plugin) {
@@ -224,9 +234,15 @@ func tightenTarget(base, overlay domain.Target) domain.Target {
 	return out
 }
 
-// LoadFromEnv loads builtin plugins plus declarative plugins from the
-// standard agents.d directories. It never fails fatally: bad files become
-// failed statuses.
+// LoadFromEnv loads builtin agents, then the user's agents.d directory, then
+// every installed plugin package (declarative and native). It never fails
+// fatally: bad files and bad plugins become failed statuses and contribute
+// nothing.
+//
+// Load order is deliberate and load-bearing for safety: builtins first, user
+// agents.d second, installed plugins LAST. Build's tighten-only merge lets a
+// later overlay only ADD or TIGHTEN, so a user- or market-installed plugin can
+// refine a builtin's targets but can never weaken them.
 func LoadFromEnv(env paths.Env) *Registry {
 	r := New()
 
@@ -240,12 +256,34 @@ func LoadFromEnv(env paths.Env) *Registry {
 	r.Add(Static(Manifest{ID: "builtin", Name: "Built-in agents", Source: "builtin"}, domains))
 
 	// User agents.d
-	userDir := filepathJoin(env.Config(), "sensesearch", "agents.d")
+	userDir := filepath.Join(env.Config(), "sensesearch", "agents.d")
 	plugins, statuses := LoadDir(userDir)
 	for _, p := range plugins {
 		r.Add(p)
 	}
 	for _, s := range statuses {
+		r.AddStatus(s)
+	}
+
+	// Installed plugin packages. A corrupt store is not fatal: it is reported
+	// as one failed status and the rest of the scan proceeds.
+	st, err := LoadStore(env)
+	if err != nil {
+		r.AddStatus(Status{
+			Manifest: Manifest{ID: "plugins.store", Name: "Installed plugins", Source: "plugin"},
+			State:    "failed",
+			Why:      err.Error(),
+		})
+		return r
+	}
+	ip, ist := InstalledPlugins(env, st)
+	for _, p := range ip {
+		// AddPlugin registers without a synthesized "ok" status: InstalledPlugins
+		// already returned one authoritative Status per installed plugin (ok or
+		// failed), so adding both would double-count it in Statuses().
+		r.AddPlugin(p)
+	}
+	for _, s := range ist {
 		r.AddStatus(s)
 	}
 
@@ -256,25 +294,23 @@ func LoadFromEnv(env paths.Env) *Registry {
 	return r
 }
 
-func filepathJoin(parts ...string) string {
-	// tiny helper to avoid importing filepath in this file's top section again
-	// (it's already needed; but keep it simple)
-	if len(parts) == 0 {
-		return ""
-	}
-	out := parts[0]
-	for _, p := range parts[1:] {
-		if out == "" {
-			out = p
-			continue
-		}
-		if out[len(out)-1] == '/' {
-			out += p
-		} else {
-			out += "/" + p
+// LoadedPlugins is a lower-level variant used by the installer so it can also
+// close native plugin subprocesses explicitly. Most callers want LoadFromEnv.
+// Close, when non-nil, is called with every native plugin that was spawned.
+func LoadedPlugins(env paths.Env) (*Registry, func()) {
+	r := LoadFromEnv(env)
+	var closers []func() error
+	for _, p := range r.Plugins() {
+		if np, ok := p.(*nativePlugin); ok {
+			np2 := np
+			closers = append(closers, np2.Close)
 		}
 	}
-	return out
+	return r, func() {
+		for _, c := range closers {
+			_ = c()
+		}
+	}
 }
 
 // ValidateFile validates a declarative plugin file and returns a human-readable report.

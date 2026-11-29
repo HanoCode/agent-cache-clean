@@ -78,36 +78,78 @@ func LoadFile(path string) (Plugin, error) {
 		return nil, fmt.Errorf("read: %w", err)
 	}
 	var df DeclarativeFile
+	if err := decodeDeclarative(b, path, &df); err != nil {
+		return nil, err
+	}
+	items, err := declarativeItems(&df)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := CompileItems(items)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Base(path)
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	if len(agents) == 1 && agents[0].Name != "" {
+		name = agents[0].Name
+	}
+	manifest := Manifest{
+		ID:     "agentsd." + sanitizeID(name),
+		Name:   name,
+		Source: "agents.d",
+		Path:   path,
+	}
+	return &staticPlugin{manifest: manifest, agents: agents}, nil
+}
+
+// decodeDeclarative unmarshals one declarative file (by extension) and checks
+// its apiVersion. It is shared by LoadFile and the native host, so both accept
+// the same bytes and enforce the same version gate.
+func decodeDeclarative(b []byte, path string, df *DeclarativeFile) error {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json":
-		if err := json.Unmarshal(b, &df); err != nil {
-			return nil, fmt.Errorf("parse json: %w", err)
+		if err := json.Unmarshal(b, df); err != nil {
+			return fmt.Errorf("parse json: %w", err)
 		}
 	default: // .yaml, .yml
-		if err := yaml.Unmarshal(b, &df); err != nil {
-			return nil, fmt.Errorf("parse yaml: %w", err)
+		if err := yaml.Unmarshal(b, df); err != nil {
+			return fmt.Errorf("parse yaml: %w", err)
 		}
 	}
 	if df.APIVersion == "" {
 		df.APIVersion = "sensesearch/v1"
 	}
 	if df.APIVersion != "sensesearch/v1" {
-		return nil, fmt.Errorf("unsupported apiVersion %q (want sensesearch/v1)", df.APIVersion)
+		return fmt.Errorf("unsupported apiVersion %q (want sensesearch/v1)", df.APIVersion)
 	}
+	return nil
+}
 
-	var items []DeclarativeItem
+// declarativeItems normalizes a declarative file into the list of agent items
+// it defines (kind: Agent => one, kind: AgentList => many).
+func declarativeItems(df *DeclarativeFile) ([]DeclarativeItem, error) {
 	switch df.Kind {
 	case "Agent":
-		items = []DeclarativeItem{{Metadata: df.Metadata, Spec: df.Spec}}
+		return []DeclarativeItem{{Metadata: df.Metadata, Spec: df.Spec}}, nil
 	case "AgentList":
-		items = df.Items
+		return df.Items, nil
 	default:
 		return nil, fmt.Errorf("unsupported kind %q (want Agent or AgentList)", df.Kind)
 	}
+}
+
+// CompileItems validates and compiles a list of declarative agent items into
+// domain.Agents. This is the single tighten-only gate: it is used by LoadFile
+// (agents.d and declarative plugins) AND by the native host, so an agent
+// definition contributed by an executable plugin passes literally the same
+// validation as one written by hand. A native plugin that returns bytes trying
+// to downgrade a protected path to safe is refused here, exactly as if a human
+// had written it.
+func CompileItems(items []DeclarativeItem) ([]domain.Agent, error) {
 	if len(items) == 0 {
 		return nil, fmt.Errorf("no agents defined")
 	}
-
 	agents := make([]domain.Agent, 0, len(items))
 	ids := map[string]bool{}
 	for i, it := range items {
@@ -121,19 +163,24 @@ func LoadFile(path string) (Plugin, error) {
 		ids[ag.ID] = true
 		agents = append(agents, ag)
 	}
+	return agents, nil
+}
 
-	base := filepath.Base(path)
-	name := strings.TrimSuffix(base, filepath.Ext(base))
-	if len(agents) == 1 && agents[0].Name != "" {
-		name = agents[0].Name
+// CompileDeclarativeBytes validates and compiles raw declarative-file bytes
+// (YAML or JSON, chosen by ext). The native host calls this on the bytes an
+// executable plugin returns over the protocol, routing them through the same
+// apiVersion/kind/per-field checks as a file on disk. ext is ".yaml"/".yml"/
+// ".json"; name is used only in error text.
+func CompileDeclarativeBytes(b []byte, ext, name string) ([]domain.Agent, error) {
+	var df DeclarativeFile
+	if err := decodeDeclarative(b, name+ext, &df); err != nil {
+		return nil, err
 	}
-	manifest := Manifest{
-		ID:     "agentsd." + sanitizeID(name),
-		Name:   name,
-		Source: "agents.d",
-		Path:   path,
+	items, err := declarativeItems(&df)
+	if err != nil {
+		return nil, err
 	}
-	return &staticPlugin{manifest: manifest, agents: agents}, nil
+	return CompileItems(items)
 }
 
 // LoadDir loads all *.yaml/*.yml/*.json files from dir in lexical order.
