@@ -42,6 +42,14 @@ var ProtectedNames = map[string]bool{
 	"credentials":                true,
 	"secrets":                    true,
 	".env":                       true,
+
+	// Generative-image tool configs. These are the model-path / output-path
+	// declarations for ComfyUI, A1111 and friends; deleting one silently
+	// breaks a hand-tuned setup (redirected model dirs, custom output).
+	// Same class as config.toml / config.json above.
+	"extra_model_paths.yaml": true,
+	"config.txt":             true,
+	"ui_config.json":         true,
 }
 
 // ProtectedExtensions are file extensions that are model weights or other
@@ -190,7 +198,6 @@ func (g *Guard) Judge(absPath string, modTime time.Time, size int64) (Verdict, s
 // never be touched. These are the trees cleanzo force-protects.
 func (g *Guard) deniedByOSTree(absPath string) bool {
 	home := g.env.Home
-	lower := strings.ToLower(absPath)
 
 	// Cross-platform: SSH and GnuPG are sacred on every OS.
 	for _, sacred := range []string{".ssh", ".gnupg"} {
@@ -215,6 +222,40 @@ func (g *Guard) deniedByOSTree(absPath string) bool {
 				return true
 			}
 		}
+
+		// User content trees. Windows force-protects these (below) but macOS
+		// historically did not, and generative-image desktop apps now anchor
+		// model dirs here (e.g. ~/Documents/ComfyUI/models). A scan that
+		// walked into ~/Documents on a bug would be a data-loss bug, so we
+		// protect the content trees symmetrically with Windows. Pictures and
+		// Movies are included for the same reason: they are pure user media
+		// with no legitimate cache role.
+		//
+		// Note: "Library/Mobile Documents" (iCloud) above is a DIFFERENT
+		// path from the bare "Documents" guarded here.
+		for _, t := range []string{
+			"Documents", "Pictures", "Movies",
+		} {
+			if g.env.Within(filepath.Join(home, t), absPath) {
+				return true
+			}
+		}
+
+		// Sandboxed-app containers (~/Library/Containers/<bundle-id>/) and
+		// shared containers (~/Library/Group Containers/). Sandboxed apps
+		// keep sign-in state, preferences, and local documents inside their
+		// container, so trashing into one silently breaks the app or loses
+		// the user's data. Model-bearing sandboxed apps (e.g. Draw Things)
+		// are intentionally NOT registered as clean targets — this guard is
+		// what makes that refusal structural rather than a convention.
+		for _, t := range []string{
+			"Library/Containers",
+			"Library/Group Containers",
+		} {
+			if g.env.Within(filepath.Join(home, filepath.FromSlash(t)), absPath) {
+				return true
+			}
+		}
 	}
 
 	if g.env.IsWindows() {
@@ -232,7 +273,7 @@ func (g *Guard) deniedByOSTree(absPath string) bool {
 			`AppData\Roaming\Microsoft\Crypto`,
 			`AppData\Local\Microsoft\Credentials`,
 		} {
-			if strings.Contains(lower, strings.ToLower(t)) {
+			if g.env.Within(filepath.Join(home, t), absPath) {
 				return true
 			}
 		}

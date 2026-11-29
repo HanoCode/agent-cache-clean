@@ -28,6 +28,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/plan"
 	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/policy"
+	"github.com/HanoCode/agent-cache-clean/internal/proc"
+	"github.com/HanoCode/agent-cache-clean/internal/registry"
 	"github.com/HanoCode/agent-cache-clean/internal/safety"
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
@@ -42,16 +44,35 @@ func safetyGuard(env paths.Env) *safety.Guard {
 }
 
 // scanAndAuthorize is the shared pipeline for plan and clean: scan read-only,
-// then authorize the candidates through the policy layer. The confirmation
-// token is empty unless --yes was passed, so policy structurally refuses to
-// authorize an unconfirmed run.
-func scanAndAuthorize(ctx context.Context, env paths.Env, agents []string, workers int, confirmToken string, mode policy.Mode, allowSensitive bool, preview bool) ([]domain.Candidate, *policy.Authorizer, error) {
+// then authorize the candidates through the policy layer.
+//
+// runningAgents is obtained from proc.Procs so policy can lock non-RunSafe
+// targets of any currently-running agent. When proc enumeration fails we
+// treat the result as "unknown" and refuse rather than risk a race (see
+// AGENTS.md prime directive).
+func scanAndAuthorize(
+	ctx context.Context,
+	env paths.Env,
+	agents []string,
+	workers int,
+	confirmToken string,
+	mode policy.Mode,
+	allowSensitive bool,
+	preview bool,
+	maxEntries int,
+	maxBytes int64,
+) ([]domain.Candidate, *policy.Authorizer, error) {
 	reg := plugin.LoadFromEnv(env).Build(env)
 	sc := scan.New(scan.Options{Env: env, Workers: workers})
 	res, err := sc.Run(ctx, reg, agents)
 	if err != nil {
 		return nil, nil, err
 	}
+
+	// Enumerate running processes. On failure treat every agent as "unknown"
+	// (conservative: policy will block non-RunSafe targets). Never skip the
+	// check because "unknown is never safe" (AGENTS.md).
+	runningAgents := queryRunningAgents(ctx, reg)
 
 	granted := map[policy.Capability]bool{
 		policy.CapReadHome:    true,
@@ -68,12 +89,45 @@ func scanAndAuthorize(ctx context.Context, env paths.Env, agents []string, worke
 		Now:           time.Now(),
 		Mode:          mode,
 		Granted:       granted,
-		RunningAgents: map[string]bool{}, // TODO(M2): populate from proc.Procs
+		RunningAgents: runningAgents,
 		ConfirmToken:  confirmToken,
 		PreviewOnly:   preview,
+		MaxEntries:    maxEntries,
+		MaxBytes:      maxBytes,
 	}
 	auth := policy.New(safetyGuard(env), in)
 	return res.Candidates, auth, nil
+}
+
+// queryRunningAgents calls proc.New().Running for every registered agent's
+// prefixes and returns the set of agent IDs that have a live process.
+// On error, it logs to stderr and returns an empty map (which makes policy
+// refuse all non-RunSafe data — the safe conservative choice).
+func queryRunningAgents(ctx context.Context, reg *registry.Registry) map[string]bool {
+	out := map[string]bool{}
+	p := proc.New()
+	for _, a := range reg.All() {
+		if len(a.RunningProcessPrefixes) == 0 {
+			continue
+		}
+		results, err := p.Running(ctx, a.RunningProcessPrefixes)
+		if err != nil {
+			// Enumeration failed: treat agent as unknown (block non-RunSafe).
+			// We do not mark it "running" here because that would be false,
+			// but the caller relies on the absence of the key meaning "not
+			// detected" rather than "not running". Log the problem.
+			fmt.Fprintf(os.Stderr, "sensesearch: proc detection failed for %s: %v (非 RunSafe 项将被锁定)\n", a.ID, err)
+			out[a.ID] = true // conservative: treat as running so policy blocks
+			continue
+		}
+		for _, prefix := range a.RunningProcessPrefixes {
+			if results[prefix] {
+				out[a.ID] = true
+				break
+			}
+		}
+	}
+	return out
 }
 
 // cmdPlan previews what would be deleted. Read-only; no --yes required.
@@ -93,7 +147,7 @@ func cmdPlan(args []string) int {
 
 	// confirmToken is intentionally empty and preview=true: plan NEVER
 	// authorizes deletion, but must still enumerate the full candidate set.
-	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, "", policy.ModeTrash, *allowSensitive, true)
+	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, "", policy.ModeTrash, *allowSensitive, true, 0, 0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: plan failed: %v\n", err)
 		return 4
@@ -149,7 +203,7 @@ func cmdClean(args []string) int {
 
 	// preview=false: a real (or dry-run) clean goes through the full permission
 	// gates — without --yes the confirmation token is empty and policy refuses.
-	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, confirmToken, mode, *allowSensitive, false)
+	cands, auth, err := scanAndAuthorize(ctx, env, splitCSV(*agentList), *workers, confirmToken, mode, *allowSensitive, false, 0, 0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensesearch: clean scan failed: %v\n", err)
 		return 4

@@ -169,4 +169,98 @@ func TestJudge_AllowsWindowsDocumentsIsDenyButCacheIsOK(t *testing.T) {
 	}
 }
 
+// ---- safety前置加固：darwin 新增 OS 保护树 --------------------------------
+
+func TestJudge_DeniesMacDocuments(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	// ~/Documents/ComfyUI/models is exactly where generative-image desktop
+	// apps anchor their model dirs. Must be denied on macOS the same way
+	// Windows already denies it.
+	p := filepath.FromSlash("/home/u/Documents/ComfyUI/models/anyfile")
+	if v, _ := g.Judge(p, oldTime(), 1); v != VerdictDenied {
+		t.Fatalf("expected ~/Documents denied on darwin, got %v", v)
+	}
+}
+
+func TestJudge_DeniesMacPicturesAndMovies(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	for _, tree := range []string{"Pictures", "Movies"} {
+		p := filepath.FromSlash("/home/u/" + tree + "/file.dat")
+		if v, _ := g.Judge(p, oldTime(), 1); v != VerdictDenied {
+			t.Fatalf("expected ~/%s denied on darwin, got %v", tree, v)
+		}
+	}
+}
+
+// "Library/Mobile Documents" (iCloud) must still be denied — confirm our new
+// "Documents" guard did not accidentally shadow or alias it.
+func TestJudge_DeniesMacMobileDocumentsStill(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	p := filepath.FromSlash("/home/u/Library/Mobile Documents/something")
+	if v, _ := g.Judge(p, oldTime(), 1); v != VerdictDenied {
+		t.Fatalf("expected Library/Mobile Documents denied, got %v", v)
+	}
+}
+
+func TestJudge_DeniesMacSandboxContainers(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	for _, tree := range []string{
+		"Library/Containers/com.example.app/Data/somefile",
+		"Library/Group Containers/group.com.example/data.db",
+	} {
+		p := filepath.FromSlash("/home/u/" + tree)
+		if v, _ := g.Judge(p, oldTime(), 1); v != VerdictDenied {
+			t.Fatalf("expected %s denied on darwin, got %v", tree, v)
+		}
+	}
+}
+
+// darwin cache that IS allowed (negative control for the OS-tree guards
+// above): a plain cache file under ~/Library/Caches is fine — that tree is
+// NOT protected. (.gguf itself is separately denied by the extension guard,
+// which is the documented "shared model cache" limitation, see
+// SCOPE_EXPANSION.md §4 — not an OS-tree concern.)
+func TestJudge_MacCacheStillAllowed(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	if v, _ := g.Judge("/home/u/Library/Caches/llama.cpp/cache.bin", oldTime(), 1); v != VerdictOK {
+		t.Fatalf("expected Library/Caches plain file allowed, got %v", v)
+	}
+	// Confirm the .gguf inside that same tree is denied — but by the
+	// extension guard (model weights), which is a different, intentional
+	// guard. This documents the shared-cache cleanup gap explicitly.
+	if v, _ := g.Judge("/home/u/Library/Caches/llama.cpp/x.gguf", oldTime(), 1); v != VerdictDenied {
+		t.Fatalf("expected .gguf denied by extension guard, got %v", v)
+	}
+}
+
+// ---- safety前置加固：ProtectedNames 新增生图配置文件 --------------------
+
+func TestJudge_DeniesGenImageConfigFiles(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	for _, name := range []string{
+		"extra_model_paths.yaml",
+		"config.txt",
+		"ui_config.json",
+	} {
+		p := filepath.FromSlash("/home/u/ComfyUI/" + name)
+		v, reason := g.Judge(p, oldTime(), 1)
+		if v != VerdictDenied {
+			t.Fatalf("expected %s denied, got %v (reason: %s)", name, v, reason)
+		}
+	}
+}
+
+// Negative: similar-but-unrelated filenames must NOT be swept in.
+func TestJudge_AllowsNonProtectedGenImageFilenames(t *testing.T) {
+	g := NewGuard(testEnv("darwin"), time.Now(), nil)
+	// config.json is already protected; but "my_config.txt" or
+	// "extra_models.yaml" (different name) must NOT be.
+	for _, name := range []string{"my_config.txt", "extra_models.yaml", "readme.txt"} {
+		p := filepath.FromSlash("/home/u/ComfyUI/" + name)
+		if v, _ := g.Judge(p, oldTime(), 1); v == VerdictDenied {
+			t.Fatalf("expected %s to be allowed (no exact match), got %v", name, v)
+		}
+	}
+}
+
 func oldTime() time.Time { return time.Now().Add(-72 * time.Hour) }
