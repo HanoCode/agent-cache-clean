@@ -63,8 +63,7 @@ interfaces (`trash.Trash`, `proc.Procs`).
 ## Reading order
 
 1. [user-guide.md](user-guide.md) — using the CLI today
-2. [architecture.md](architecture.md) — how the pieces fit (→ deep dive:
-   [ARCHITECTURE.md](ARCHITECTURE.md))
+2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit
 3. [development.md](development.md) — building, testing, contributing
 4. [component-api.md](component-api.md) — package & type reference
 5. [TODO.md](TODO.md) — what's next
