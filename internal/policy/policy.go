@@ -1,17 +1,16 @@
-// Package policy is the ONLY place where a destructive action is authorized.
+// Package policy 是唯一有权批准破坏性操作的地方。
 //
-// It sits between "the user picked something" and "the executor touches the
-// disk". Every candidate that might be deleted passes through Authorize,
-// which applies the four defense-in-depth gates described in DESIGN.md §II:
+// 它位于"用户选定某项"与"executor 触碰磁盘"之间。每一个可能被删除的候选项
+// 都要经过 Authorize，它施加 DESIGN.md §II 描述的四道纵深防御闸门：
 //
-//	rule gate -> safety gate -> policy gate -> (confirmation happens above)
+//	规则闸门 -> 安全闸门 -> policy 闸门 -> (确认发生在上层)
 //
-// Callers never decide permissions for themselves. A denial here is final for
-// that item in that run; the executor must skip it, never force it.
+// 调用方从不自行决定权限。此处的一次拒绝对该次运行中的该项是终局的；
+// executor 必须跳过它，绝不强制执行。
 //
-// The policy layer is pure: it takes facts (capabilities granted, processes
-// running, now) and a candidate, and returns an Effect. All disk I/O lives in
-// the executor and the capability interfaces.
+// policy 层是纯的：它接收事实（已授予的 capability、正在运行的进程、当前时间）
+// 和一个候选项，返回一个 Effect。所有磁盘 I/O 都在 executor 和 capability
+// 接口里。
 package policy
 
 import (
@@ -23,109 +22,98 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/safety"
 )
 
-// Capability names a scoped power the engine may exercise. The host grants a
-// set of these at startup; policy never assumes one is present.
+// Capability 表示引擎可以行使的一个有范围的能力。host 在启动时授予一组；
+// policy 从不假设某个一定存在。
 type Capability string
 
 const (
-	// CapReadHome allows stat/walk of the user home for scanning.
+	// CapReadHome 允许为扫描而 stat/walk 用户主目录。
 	CapReadHome Capability = "read.home"
-	// CapTrashMove allows moving items to the OS trash.
+	// CapTrashMove 允许把条目移入 OS 废纸篓。
 	CapTrashMove Capability = "trash.move"
-	// CapHardDelete allows permanent deletion. Denied unless the user opted
-	// in AND re-confirmed. Default is Trash.
+	// CapHardDelete 允许永久删除。除非用户显式选择并重新确认，否则拒绝。
+	// 默认是 Trash。
 	CapHardDelete Capability = "trash.harddelete"
-	// CapProcessList allows enumerating running processes to detect agents.
+	// CapProcessList 允许枚举正在运行的进程以检测 agent。
 	CapProcessList Capability = "proc.list"
-	// CapAutostart allows registering the low-disk background guard.
+	// CapAutostart 允许注册低磁盘后台守卫。
 	CapAutostart Capability = "guard.autostart"
-	// CapNotify allows posting OS notifications.
+	// CapNotify 允许发送 OS 通知。
 	CapNotify Capability = "ui.notify"
 )
 
-// Mode is the deletion strategy in force for a run.
+// Mode 是某次运行采用的删除策略。
 type Mode string
 
 const (
-	// ModeTrash is the default: move to the OS trash, reversible.
+	// ModeTrash 是默认：移入 OS 废纸篓，可恢复。
 	ModeTrash Mode = "trash"
-	// ModeHardDelete permanently deletes. Requires CapHardDelete.
+	// ModeHardDelete 永久删除。需要 CapHardDelete。
 	ModeHardDelete Mode = "harddelete"
 )
 
-// Input bundles the runtime facts policy needs. All of it is supplied by the
-// host; policy performs no I/O to obtain any of it.
+// Input 打包 policy 需要的运行时事实。它们全部由 host 提供；
+// policy 不会执行任何 I/O 去获取它们。
 type Input struct {
-	// Now anchors the recency guard.
+	// Now 为新近度守卫提供锚点。
 	Now time.Time
-	// Mode is the requested deletion strategy.
+	// Mode 是请求的删除策略。
 	Mode Mode
-	// Granted is the set of capabilities the host has authorized.
+	// Granted 是 host 已授权的 capability 集合。
 	Granted map[Capability]bool
-	// RunningAgents are agent IDs with a live process right now.
+	// RunningAgents 是当前有存活进程的 agent ID。
 	RunningAgents map[string]bool
-	// ConfirmToken proves the confirmation gate above has passed for this
-	// run. The executor supplies it only after the user explicitly
-	// confirmed (UI click, or `clean --yes`). Without it nothing deletes.
+	// ConfirmToken 证明上层确认闸门在本次运行中已通过。只有用户明确确认后
+	// （UI 点击，或 `clean --yes`），executor 才会提供它。没有它就什么都不删。
 	ConfirmToken string
-	// MaxEntries and MaxBytes bound a single run as a runaway guard. Zero
-	// disables the bound.
+	// MaxEntries 与 MaxBytes 为单次运行设定上限，作为失控守卫。零表示禁用该上限。
 	MaxEntries int
 	MaxBytes   int64
-	// PreviewOnly marks a read-only planning pass. In preview mode the
-	// confirmation / capability / mode gates are bypassed so the planner can
-	// enumerate everything that WOULD be authorized — that is the whole point
-	// of a preview. The safety gates (risk tier, symlink jail, protected
-	// names, OS trees, recency, running-process lock) still apply, because
-	// those describe the data, not the permission to delete it. Preview mode
-	// can never cause a deletion: only the executor deletes, and it is handed
-	// a plan that was authorized with PreviewOnly=false.
+	// PreviewOnly 标记一次只读的规划遍历。在预览模式下，确认 / capability /
+	// mode 闸门被绕过，以便 planner 能枚举出"本会"被授权的全部内容 —— 这正是
+	// 预览的全部意义所在。但安全闸门（风险等级、symlink 监狱、受保护名称、
+	// OS 目录树、新近度、运行中进程锁）依然生效，因为它们描述的是数据本身，
+	// 而非删除它的权限。预览模式永远不会导致删除：只有 executor 会删除，而它拿到的是
+	// 一个以 PreviewOnly=false 授权过的 plan。
 	PreviewOnly bool
 }
 
-// Effect is policy's verdict for one candidate.
+// Effect 是 policy 对一个候选项的裁决。
 type Effect int
 
 const (
-	// Allow means the candidate may be deleted (pending mode/capability).
+	// Allow 表示该候选项可以删除（仍受 mode/capability 约束）。
 	Allow Effect = iota
-	// Skip means the candidate is refused for this run and must be left
-	// untouched. The reason is human-readable for the report.
+	// Skip 表示该候选项在本次运行中被拒绝，必须保持原样不动。
+	// 其原因是给人看、用于报告的可读文本。
 	Skip
-	// NeedsConfirm means the candidate is otherwise allowed but carries a
-	// risk tier that requires a distinct acknowledgment above the normal
-	// confirmation (sensitive / regret). It still deletes only after that.
+	// NeedsConfirm 表示该候选项本已允许，但携带一个需要在常规确认之上
+	// 单独确认的风险等级（sensitive / regret）。它也只在那种单独确认之后才删除。
 	NeedsConfirm
 )
 
-// Decision is the outcome of authorizing one candidate.
+// Decision 是授权一个候选项的结论。
 type Decision struct {
 	Effect    Effect
 	Reason    string
-	TrashMode Mode // resolved deletion strategy if allowed
+	TrashMode Mode // 若允许，则给出解析后的删除策略
 }
 
-// Authorizer applies policy. Construct once per run.
+// Authorizer 施加 policy。每次运行构造一个。
 type Authorizer struct {
 	guard *safety.Guard
 	in    Input
 
-	// seen counts items already authorized this run, used by the runaway
-	// budget guard. Guarded by mu because Authorize may be called
-	// concurrently from the executor.
-	// Budget accounting for the runaway guard. Both are guarded by mu because
-	// Authorize may be called concurrently (bounded scan workers). seen counts
-	// authorized entries; bytesSeen sums their sizes. Zero caps disable the
-	// respective bound (MaxEntries==0 disables the entry cap, MaxBytes==0 the
-	// byte cap).
+	// 失控守卫的预算记账。两者都由 mu 保护，因为 Authorize 可能被并发调用
+	// （scan worker 数量有界）。seen 统计已授权的条目数；bytesSeen 求和它们的大小。
+	// 零上限禁用对应约束（MaxEntries==0 禁用条目上限，MaxBytes==0 禁用字节上限）。
 	mu        sync.Mutex
 	seen      int
 	bytesSeen int64
 }
 
-// New builds an Authorizer for one run. guard is the safety oracle (already
-// configured with the user's exclusion rules and OS trees); in carries the
-// run's facts.
+// New 为一次运行构建 Authorizer。guard 是安全判定器（已按用户的排除规则和
+// OS 目录树配置好）；in 携带本次运行的事实。
 func New(guard *safety.Guard, in Input) *Authorizer {
 	if in.Now.IsZero() {
 		in.Now = time.Now()
@@ -136,17 +124,16 @@ func New(guard *safety.Guard, in Input) *Authorizer {
 	return &Authorizer{guard: guard, in: in}
 }
 
-// granted reports whether a capability is present.
+// granted 报告某个 capability 是否存在。
 func (a *Authorizer) granted(c Capability) bool { return a.in.Granted[c] }
 
-// Authorize runs the four gates for one candidate and returns the verdict.
+// Authorize 对一个候选项跑完四道闸门并返回裁决。
 //
-// Gate 4 (confirmation) is expressed by requiring Input.ConfirmToken; without
-// it every deletable item is downgraded to Skip with reason "未确认". This
-// makes "nothing deletes without an explicit confirmation" a structural
-// property, not a UI promise.
+// 第 4 道闸门（确认）通过要求 Input.ConfirmToken 来表达；没有它，每个可删除项
+// 都被降级为 Skip，原因为"未确认"。这让"没有明确确认就什么都不删"成为一种
+// 结构性属性，而不是 UI 承诺。
 func (a *Authorizer) Authorize(c domain.Candidate) Decision {
-	// ---- Gate 1: rule gate (risk tier) ----
+	// ---- 第 1 道闸门：规则闸门（风险等级）----
 	if !c.Risk.Selectable() {
 		return Decision{Effect: Skip, Reason: "风险等级不可清理（保护/未识别）"}
 	}
@@ -154,7 +141,7 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 		return Decision{Effect: Skip, Reason: lockReasonOr(c.LockReason, "已锁定")}
 	}
 
-	// ---- Gate 2: safety gate ----
+	// ---- 第 2 道闸门：安全闸门 ----
 	verdict, reason := a.guard.Judge(c.ResolvedPath, c.ModTime, c.Size)
 	switch verdict {
 	case safety.VerdictDenied:
@@ -163,27 +150,25 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 		return Decision{Effect: Skip, Reason: reason + "（近 24h 活动）"}
 	}
 
-	// Running-process lock, unless the target opted into RunSafe. This
-	// describes the data's live state, so it applies in preview too — a plan
-	// should show "locked because the agent is running", not hide it.
+	// 运行中进程锁，除非该 target 显式选择了 RunSafe。它描述数据的存活状态，
+	// 因此在预览中也生效 —— plan 应当显示"因为 agent 正在运行而锁定"，
+	// 而不是隐藏它。
 	if a.in.RunningAgents[c.Key.AgentID] && !c.RunSafe {
 		return Decision{Effect: Skip,
 			Reason: fmt.Sprintf("%s 正在运行，相关项已锁定（仅临时目录可清）", c.AgentName)}
 	}
 
-	// ---- Gate 3 (permission): confirmation + capability ----
-	// In preview mode these are bypassed: the planner is read-only and must
-	// enumerate the full set that WOULD be authorized. They gate actual
-	// deletion only.
+	// ---- 第 3 道闸门（权限）：确认 + capability ----
+	// 在预览模式下这些被绕过：planner 是只读的，必须枚举出"本会"被授权的完整集合。
+	// 它们只约束实际删除。
 	if !a.in.PreviewOnly {
-		// Confirmation is mandatory before anything deletes. Without it every
-		// deletable item is refused — "nothing deletes without explicit
-		// confirmation" is structural, not a UI promise.
+		// 删除之前确认是强制的。没有它，每个可删除项都被拒绝 ——
+		// "没有明确确认就什么都不删"是结构性的，而非 UI 承诺。
 		if a.in.ConfirmToken == "" {
 			return Decision{Effect: Skip, Reason: "未获得用户确认"}
 		}
 
-		// Mode / capability authorization.
+		// Mode / capability 授权。
 		if a.in.Mode == ModeHardDelete && !a.granted(CapHardDelete) {
 			return Decision{Effect: Skip, Reason: "未授权永久删除，已回退为不可执行"}
 		}
@@ -191,16 +176,12 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 			return Decision{Effect: Skip, Reason: "未授权移入废纸篓"}
 		}
 
-		// Runaway budget: bound a single run by both entry count and total
-		// bytes, so a misbehaving selection (or a rule that matches far more
-		// than intended) cannot silently sweep the whole home directory. Each
-		// authorized item increments both counters under one lock, so an item
-		// is only ever counted once against either cap. A zero cap disables
-		// that bound (MaxEntries==0 -> no entry cap, MaxBytes==0 -> no byte
-		// cap). Checked before the increment so the cap itself is never
-		// exceeded: the item that would cross the line is refused, not the
-		// next. It lives inside the confirmation gate, so preview mode (which
-		// must enumerate everything) bypasses it.
+		// 失控预算：用条目数与总字节数同时为单次运行设限，使一个异常选择
+		// （或一条匹配远超预期的规则）无法悄悄扫走整个主目录。每个授权的条目
+		// 在同一把锁下递增两个计数器，因此一个条目对任何上限都只被统计一次。
+		// 零上限禁用对应约束（MaxEntries==0 -> 无条目上限，MaxBytes==0 -> 无字节上限）。
+		// 在递增之前检查，使上限本身绝不被越过：本会越线的那一项被拒绝，而不是下一项。
+		// 它位于确认闸门之内，因此预览模式（必须枚举全部）会绕过它。
 		a.mu.Lock()
 		if a.in.MaxEntries > 0 && a.seen+1 > a.in.MaxEntries {
 			a.mu.Unlock()
@@ -215,7 +196,7 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 		a.mu.Unlock()
 	}
 
-	// ---- Gate 4 echo: risk tiers needing distinct acknowledgment ----
+	// ---- 第 4 道闸门回响：需要单独确认的风险等级 ----
 	if c.Risk == domain.RiskSensitive || c.Risk == domain.RiskRegret {
 		return Decision{Effect: NeedsConfirm, TrashMode: a.in.Mode,
 			Reason: "敏感/可再生项需单独确认"}
@@ -224,11 +205,10 @@ func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 	return Decision{Effect: Allow, TrashMode: a.in.Mode, Reason: "允许"}
 }
 
-// AuthorizeAll runs Authorize over a set, returning only the deletable ones
-// plus the skipped report. NeedsConfirm items are included in deletable only
-// if the caller passes requireSensitiveConfirm=false (i.e. the distinct
-// acknowledgment already happened). This keeps the executor honest: it cannot
-// delete what policy skipped.
+// AuthorizeAll 对一个集合跑 Authorize，只返回可删除项，外加被跳过的报告。
+// 只有当调用方传入 requireSensitiveConfirm=false（即那种单独确认已经发生过）时，
+// NeedsConfirm 项才被纳入可删除集合。这让 executor 保持诚实：它不能删除
+// policy 跳过的东西。
 func (a *Authorizer) AuthorizeAll(cands []domain.Candidate, requireSensitiveConfirm bool) (deletable []domain.Candidate, skipped []SkipReport) {
 	for _, c := range cands {
 		d := a.Authorize(c)
@@ -248,7 +228,7 @@ func (a *Authorizer) AuthorizeAll(cands []domain.Candidate, requireSensitiveConf
 	return deletable, skipped
 }
 
-// SkipReport records why an item was not deleted, for the run report.
+// SkipReport 记录某个条目为何未被删除，用于运行报告。
 type SkipReport struct {
 	Candidate domain.Candidate
 	Reason    string

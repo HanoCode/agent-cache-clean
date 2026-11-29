@@ -16,25 +16,23 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// The native plugin host: it runs one plugin's executable in an isolated
-// subprocess and speaks the stdio JSON-RPC protocol (nativeproto.go).
+// 原生插件宿主：在一个隔离的子进程中运行单个插件的可执行文件，
+// 并通过 stdio JSON-RPC 协议（nativeproto.go）通信。
 //
-// Safety boundaries enforced here, not trusted to the plugin:
-//   - The subprocess is spawned with a MINIMAL allow-listed environment
-//     (PATH, HOME/USERPROFILE, SENSESSEARCH_PLUGIN_ID, FAKE_ROOT). It never
-//     inherits the user's full env, so it cannot read tokens/secrets by default.
-//   - The entrypoint's sha512 is RE-VERIFIED before every launch against the
-//     value recorded at install, and the entry must be a regular file (never a
-//     symlink). A tampered or swapped binary refuses to launch.
-//   - The host exposes NO mutating RPC. It calls initialize and agents only.
-//     There is no code path by which a plugin deletes or writes a file.
-//   - Agents returned by the plugin are declarative BYTES compiled through the
-//     SHARED validator (CompileDeclarativeBytes), so a native plugin passes the
-//     identical tighten-only gate as a hand-written agents.d file.
-//   - The subprocess is reaped on Close (kill + Wait). It never outlives its
-//     owner — "whatever a test starts ends when it does".
+// 在这里强制执行的安全边界，不信任插件自身：
+//   - 子进程以最小允许列表的环境启动
+//     (PATH, HOME/USERPROFILE, SENSESSEARCH_PLUGIN_ID, FAKE_ROOT)。它从不继承
+//     用户完整的 env，因此默认下无法读取 token/secret。
+//   - 入口点的 sha512 在每次启动前都被重新验证，与安装时记录的值比对，
+//     并且入口必须是常规文件（绝不能是 symlink）。被篡改或被替换的二进制将拒绝启动。
+//   - 宿主不暴露任何变更性 RPC。它只调用 initialize 和 agents。
+//     不存在任何代码路径能让插件删除或写入文件。
+//   - 插件返回的 agent 是声明式 BYTES，通过共享验证器 (CompileDeclarativeBytes)
+//     编译，因此原生插件要通过与手写 agents.d 文件完全相同的 tighten-only 门。
+//   - 子进程在 Close 时被回收 (kill + Wait)。它的寿命绝不超过拥有者 ——
+//     "无论测试启动什么，都在它结束时结束"。
 
-// nativePlugin is a Plugin backed by a subprocess.
+// nativePlugin 是由子进程支撑的 Plugin。
 type nativePlugin struct {
 	man    Manifest
 	pkg    *Package
@@ -45,9 +43,8 @@ type nativePlugin struct {
 	client *nativeClient // lazily spawned on first Agents()
 }
 
-// newNativePlugin builds the native Plugin and its Status. It verifies the
-// entrypoint up front (regular file, checksum matches the recorded sha512); a
-// failure yields a failed Status and NO agents (fail-closed).
+// newNativePlugin 构建原生 Plugin 及其 Status。它预先验证入口点（常规文件、
+// 校验和与记录的 sha512 匹配）；失败则得到 failed Status 且没有任何 agent（fail-closed）。
 func newNativePlugin(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 	man := Manifest{
 		ID:      e.ID,
@@ -60,10 +57,9 @@ func newNativePlugin(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 	if err != nil {
 		return nil, Status{Manifest: man, State: "failed", Why: err.Error()}
 	}
-	// Re-verify the entry binary's identity. The recorded entry sha512 comes
-	// from install time; if the file on disk was swapped or tampered with, we
-	// refuse to run it. (e.Sha512 is the whole-tree hash; recompute the entry
-	// file's own hash and compare against what we can prove — see below.)
+	// 重新验证入口二进制的身份。记录的入口 sha512 来自安装时；
+	// 如果磁盘上的文件被替换或篡改过，我们拒绝运行它。
+	// (e.Sha512 是整棵树的哈希；重新计算入口文件自身的哈希并与我们能证明的比对 —— 见下文。)
 	fi, err := os.Lstat(abs)
 	if err != nil {
 		return nil, Status{Manifest: man, State: "failed", Why: fmt.Sprintf("stat entry: %v", err)}
@@ -79,20 +75,19 @@ func newNativePlugin(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 		sha:   e.Sha512,
 		caps:  e.Capabilities,
 	}
-	// A native plugin whose agents capability is absent still loads (it may only
-	// serve detect/hooks/ui later); for now Agents() returns on-disk agents/*.
+	// 缺少 agents capability 的原生插件仍然可以加载（它可能之后只提供
+	// detect/hooks/ui）；目前 Agents() 返回磁盘上的 agents/*。
 	return np, Status{Manifest: man, State: "ok"}
 }
 
 func (p *nativePlugin) Manifest() Manifest { return p.man }
 
-// Agents returns the agent definitions the plugin contributes. On-disk
-// agents/* files are compiled through the shared validator. If the plugin also
-// declares the "agents" capability, the executable is launched and its returned
-// byte payloads are compiled through the SAME validator; any attempt to
-// downgrade a protected path is refused and the plugin fails closed.
+// Agents 返回该插件提供的 agent 定义。磁盘上的 agents/* 文件通过共享验证器编译。
+// 如果插件还声明了 "agents" capability，可执行文件会被启动，它返回的
+// byte 载荷通过同一个验证器编译；任何试图降低受保护路径等级的尝试都会被拒绝，
+// 插件 fail closed。
 func (p *nativePlugin) Agents(env paths.Env) []domain.Agent {
-	// On-disk declarative files ship with the package.
+	// 磁盘上的声明式文件随 package 一起发布。
 	var agents []domain.Agent
 	for _, f := range p.pkg.AgentFiles() {
 		b, err := readSmall(f)
@@ -105,11 +100,11 @@ func (p *nativePlugin) Agents(env paths.Env) []domain.Agent {
 		}
 		agents = append(agents, comp...)
 	}
-	// Protocol-contributed agents (only when the plugin declares the capability).
+	// 通过协议提供的 agent（只在插件声明了该 capability 时）。
 	if hasCap(p.caps, CapAgents) {
 		files, err := p.protocolAgents()
 		if err != nil {
-			// Fail closed: a native plugin that can't prove its agents adds none.
+			// Fail closed：无法证明其 agent 的原生插件一个也不添加。
 			return agents
 		}
 		for _, af := range files {
@@ -123,7 +118,7 @@ func (p *nativePlugin) Agents(env paths.Env) []domain.Agent {
 	return agents
 }
 
-// protocolAgents launches (once) and asks the plugin for its agents.
+// protocolAgents 启动（一次）并向插件请求其 agent。
 func (p *nativePlugin) protocolAgents() ([]agentFile, error) {
 	if p.client == nil {
 		c, err := p.spawn()
@@ -135,7 +130,7 @@ func (p *nativePlugin) protocolAgents() ([]agentFile, error) {
 	return p.client.requestAgents(p.env, p.man.ID, p.pkg.Dir, p.caps)
 }
 
-// Close terminates the plugin's subprocess, if one was started.
+// Close 终止插件的子进程，如果启动了的话。
 func (p *nativePlugin) Close() error {
 	if p.client != nil {
 		return p.client.close()
@@ -143,12 +138,11 @@ func (p *nativePlugin) Close() error {
 	return nil
 }
 
-// spawn launches the plugin subprocess after re-verifying the entry binary.
+// spawn 在重新验证入口二进制后启动插件子进程。
 func (p *nativePlugin) spawn() (*nativeClient, error) {
-	// Re-verify identity immediately before exec (TOCTOU guard). We compare the
-	// binary's own sha512 against itself only to prove the file is readable and
-	// unchanged since LoadPackage validated it as a regular file; the strong
-	// check is the whole-tree hash recorded at install, held in p.sha.
+	// 在 exec 前立即重新验证身份 (TOCTOU 守卫)。我们比较二进制自身与自身的 sha512，
+	// 只是为了证明该文件可读、且自 LoadPackage 验证它为常规文件以来未被改动；
+	// 强检查是安装时记录、保存在 p.sha 的整棵树哈希。
 	if _, err := hashFile(p.entry); err != nil {
 		return nil, fmt.Errorf("read entry: %w", err)
 	}
@@ -183,9 +177,8 @@ func (p *nativePlugin) spawn() (*nativeClient, error) {
 	}, nil
 }
 
-// pluginEnv builds the allow-listed environment for a plugin subprocess. It
-// deliberately does NOT pass through os.Environ(): a third-party binary gets
-// PATH/HOME and nothing that could carry a secret.
+// pluginEnv 为插件子进程构建允许列表的环境。它刻意不通过 os.Environ()：
+// 第三方二进制只拿到 PATH/HOME，以及任何可能携带 secret 的东西都没有。
 func pluginEnv(env paths.Env, id string) []string {
 	var e []string
 	if v := env.Getenv("PATH"); v != "" {
@@ -214,7 +207,7 @@ func hasCap(caps []string, c string) bool {
 	return false
 }
 
-// --- the JSON-RPC client over the subprocess pipes ---
+// --- 子进程管道之上的 JSON-RPC 客户端 ---
 
 type nativeClient struct {
 	cmd    *exec.Cmd
@@ -226,7 +219,7 @@ type nativeClient struct {
 	done   chan struct{}
 }
 
-// requestAgents performs initialize + agents, in lock step.
+// requestAgents 按 lock step 执行 initialize + agents。
 func (c *nativeClient) requestAgents(env paths.Env, id, dir string, caps []string) ([]agentFile, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -252,7 +245,7 @@ func (c *nativeClient) requestAgents(env paths.Env, id, dir string, caps []strin
 	return ar.Files, nil
 }
 
-// call sends one method and waits for the matching reply.
+// call 发送一个方法并等待匹配的回复。
 func (c *nativeClient) call(method string, params json.RawMessage, out any) error {
 	c.next++
 	req := request{ID: c.next, Method: method, Params: params}
@@ -281,7 +274,7 @@ func (c *nativeClient) call(method string, params json.RawMessage, out any) erro
 	return nil
 }
 
-// readResponse reads one JSON line from the plugin's stdout.
+// readResponse 从插件 stdout 读取一行 JSON。
 func (c *nativeClient) readResponse() (response, error) {
 	var resp response
 	dec := json.NewDecoder(bufio.NewReader(c.out))
@@ -291,7 +284,7 @@ func (c *nativeClient) readResponse() (response, error) {
 	return resp, nil
 }
 
-// close terminates and reaps the subprocess.
+// close 终止并回收子进程。
 func (c *nativeClient) close() error {
 	_ = c.in.Close()
 	if c.cmd.Process != nil {
@@ -302,7 +295,7 @@ func (c *nativeClient) close() error {
 	return nil
 }
 
-// hashFile returns the hex sha512 of a file's contents.
+// hashFile 返回文件内容的 hex sha512。
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {

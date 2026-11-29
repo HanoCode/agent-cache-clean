@@ -10,32 +10,31 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A plugin PACKAGE is a directory with exactly one plugin.yaml at its root
-// describing what the plugin is and where its content lives. This file defines
-// the package manifest schema and how a package is loaded and validated.
+// 一个 plugin PACKAGE 是一个目录，根目录恰有一个 plugin.yaml 描述插件是什么、
+// 内容位于何处。本文件定义 package manifest 的 schema 以及一个 package 如何被加载和验证。
 //
-// A package is either:
-//   - kind: declarative — it ships agents/*.yaml files in the sensesearch/v1
-//     schema and contains no executable code; or
-//   - kind: native — it additionally ships a per-platform executable under bin/
-//     and speaks the stdio JSON-RPC protocol (see native.go).
+// package 有两种：
+//   - kind: declarative —— 它在 sensesearch/v1 schema 内发 agents/*.yaml 文件，
+//     不含可执行代码；或
+//   - kind: native —— 它额外在 bin/ 下发一个按平台的可执行文件，
+//     并讲 stdio JSON-RPC 协议（见 native.go）。
 //
-// plugin.yaml is DATA. The only executable a package may carry is the native
-// entrypoint, and it never runs with deletion authority (see plugins.md).
+// plugin.yaml 是 DATA。一个 package 能带的唯一可执行文件是 native 入口点，
+// 它绝不由删除权限运行（见 plugins.md）。
 
-// PackageAPIVersion is the only accepted plugin.yaml apiVersion.
+// PackageAPIVersion 是唯一被接受的 plugin.yaml apiVersion。
 const PackageAPIVersion = "sensesearch-plugin/v1"
 
-// Native capabilities. Each grants a narrow, read-only-by-construction power.
-// No capability — and no protocol method — grants deletion authority.
+// 原生 capability。每个授予一个狭窄的、构造时只读的权力。
+// 没有 capability —— 也没有协议方法 —— 授予删除权限。
 const (
-	CapAgents = "agents" // contributes agent definitions (through the shared validator)
-	CapDetect = "detect" // contributes extra read-only detection signals
+	CapAgents = "agents" // 提供来自共享验证器的 agent 定义
+	CapDetect = "detect" // 提供额外的只读探测信号
 	CapHooks  = "hooks"  // read-only plan/clean notifications (observe/annotate/warn)
-	CapUI     = "ui"     // contributes a GUI panel descriptor
+	CapUI     = "ui"     // 提供一个 GUI 面板描述符
 )
 
-// PackageManifest is the on-disk schema for plugin.yaml.
+// PackageManifest 是 plugin.yaml 在磁盘上的 schema。
 type PackageManifest struct {
 	APIVersion string `yaml:"apiVersion" json:"apiVersion"`
 	Kind       string `yaml:"kind" json:"kind"`
@@ -45,34 +44,32 @@ type PackageManifest struct {
 	Summary    string `yaml:"summary,omitempty" json:"summary,omitempty"`
 	Author     string `yaml:"author,omitempty" json:"author,omitempty"`
 	License    string `yaml:"license,omitempty" json:"license,omitempty"`
-	// Agents lists declarative files (relative to the package root) this plugin
-	// ships. Required for kind: declarative.
+	// Agents 列出这个 plugin 发的声明式文件（相对 package root）。
+	// 对 kind: declarative 是必需的。
 	Agents []string `yaml:"agents,omitempty" json:"agents,omitempty"`
-	// Capabilities is the native capability list. Required (non-empty) for kind: native.
+	// Capabilities 是原生 capability 列表。对 kind: native 是必需的（非空）。
 	Capabilities []string `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
-	// Entry maps "<GOOS>_<GOARCH>" to a native entrypoint path relative to the
-	// package root. Required for kind: native.
+	// Entry 把 "<GOOS>_<GOARCH>" 映射到相对 package root 的原生入口点路径。
+	// 对 kind: native 是必需的。
 	Entry map[string]string `yaml:"entry,omitempty" json:"entry,omitempty"`
 }
 
-// Package is a loaded, validated plugin package rooted at Dir.
+// Package 是一个已加载、已验证的 plugin package，以 Dir 为根。
 type Package struct {
 	Manifest PackageManifest
-	// Dir is the absolute package root.
+	// Dir 是 package 的绝对根。
 	Dir string
 }
 
-// LoadPackage reads and validates one plugin package directory. It enforces the
-// package-format rules: a single plugin.yaml, a valid id equal to the directory
-// name, the right content for the declared kind, and — critically — that every
-// path the manifest names stays INSIDE the package. A manifest that points
-// outside its own package (an absolute path or ".." escape) is refused, so a
-// plugin can never be written to cause reads or writes elsewhere on disk.
+// LoadPackage 读取并验证一个 plugin package 目录。它强制 package 格式规则：
+// 恰有一个 plugin.yaml、一个等于目录名的有效 id、声明 kind 的正确内容，
+// 以及 —— 至关重要的 —— manifest 声明的每一条路径都必须留在 package 内。
+// 一条指向自己 package 之外（绝对路径或 ".." 逃逸）的 manifest 会被拒绝，
+// 因此绝不可能写一个 plugin，使其在磁盘其他地方造成读写。
 //
-// It does NOT verify checksums (that is the installer's job) and does NOT
-// execute anything. It walks the package with Lstat and refuses any symlink,
-// hardlink or non-regular entry, so a package cannot redirect the installer or
-// the host through a link.
+// 它不验证校验和（那是安装器的职责），也不执行任何东西。
+// 它用 Lstat 遍历 package 并拒绝任何 symlink、hardlink 或非常规条目，
+// 使 package 无法通过链接把安装器或 host 重定向。
 func LoadPackage(dir string) (*Package, error) {
 	mb, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
 	if err != nil {
@@ -85,9 +82,8 @@ func LoadPackage(dir string) (*Package, error) {
 	if err := validateManifest(&m, dir); err != nil {
 		return nil, err
 	}
-	// Walk the package to refuse symlinks / irregular files. This is a
-	// safety boundary: a symlinked file inside a package could otherwise make
-	// the installer or host read or write outside the package.
+	// 遍历 package 以拒绝 symlink / 不规则文件。这是一条安全边界：
+	// 否则 package 内的一个符号链接文件可能使安装器或 host 读到或写到 package 之外。
 	if err := walkNoLinks(dir); err != nil {
 		return nil, err
 	}
@@ -150,9 +146,9 @@ func validateManifest(m *PackageManifest, dir string) error {
 	return nil
 }
 
-// checkInside refuses a manifest path that is absolute or escapes dir via "..".
-// It is its own containment check (not paths.Env.Within) so LoadPackage can run
-// without an Env; it folds case on Windows to match paths.Within's behavior.
+// checkInside 拒绝绝对路径或通过 ".." 逃出 dir 的 manifest 路径。
+// 它是自己的包含性检查（不是 paths.Env.Within），使 LoadPackage 不需要 Env 就能运行；
+// 在 Windows 上它折叠大小写，以匹配 paths.Within 的行为。
 func checkInside(dir, rel string) error {
 	if rel == "" {
 		return fmt.Errorf("empty path")
@@ -161,7 +157,7 @@ func checkInside(dir, rel string) error {
 		return fmt.Errorf("absolute path %q not allowed (use a path relative to the package)", rel)
 	}
 	if dir == "" {
-		return nil // caller validates containment after the directory is known
+		return nil // 调用方在目录已知后再验证包含性
 	}
 	resolved := filepath.Clean(filepath.Join(dir, rel))
 	base := filepath.Clean(dir)
@@ -175,8 +171,8 @@ func checkInside(dir, rel string) error {
 	return nil
 }
 
-// walkNoLinks refuses any symlink, hardlink (non-regular, non-dir on a unix
-// type) or other irregular entry inside dir.
+// walkNoLinks 拒绝 dir 内的任何 symlink、hardlink（unix 上 unix 类型的非常规、非目录）
+// 或其他 irregular 条目。
 func walkNoLinks(dir string) error {
 	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -192,14 +188,13 @@ func walkNoLinks(dir string) error {
 	})
 }
 
-// platformKey is the "<GOOS>_<GOARCH>" key used in plugin.yaml entry maps.
+// platformKey 是 plugin.yaml entry 映射里使用的 "<GOOS>_<GOARCH>" 键。
 func platformKey(goos, goarch string) string { return goos + "_" + goarch }
 
-// AgentFiles returns the absolute paths of the declarative files the package
-// names, in manifest order. The installer/host compiles each through
-// CompileDeclarativeBytes (the shared validator). For a native plugin these are
-// the agents it ships on disk; agents it returns over the protocol are compiled
-// separately by the host.
+// AgentFiles 返回 package 声明的声明式文件的绝对路径，按 manifest 顺序。
+// 安装器/host 通过 CompileDeclarativeBytes（共享验证器）逐个编译它们。
+// 对原生 plugin 来说，这些就是它在磁盘上发的 agent；它通过协议返回的 agent
+// 由 host 单独编译。
 func (p *Package) AgentFiles() []string {
 	out := make([]string, 0, len(p.Manifest.Agents))
 	for _, a := range p.Manifest.Agents {
@@ -208,10 +203,9 @@ func (p *Package) AgentFiles() []string {
 	return out
 }
 
-// ValidatePackage validates a plugin package directory and returns a
-// human-readable Status (for `plugins validate <dir>`). It applies the same
-// rules as LoadPackage and compiles every agents/ file through the shared
-// validator, so a package that would fail at install time fails here too.
+// ValidatePackage 验证一个 plugin package 目录并返回给人看的 Status
+// （用于 `plugins validate <dir>`）。它施加与 LoadPackage 相同的规则，
+// 并通过共享验证器编译每个 agents/ 文件，使一个安装时会失败的 package 在这里也失败。
 func ValidatePackage(dir string) (Status, error) {
 	pkg, err := LoadPackage(dir)
 	if err != nil {
@@ -244,10 +238,9 @@ func ValidatePackage(dir string) (Status, error) {
 	return st, nil
 }
 
-// NativeEntry resolves the native entrypoint for the given platform, checked
-// to be inside the package and to be a regular file. The caller still re-verifies
-// its checksum before launch (see native.go). goos/goarch are passed in (rather
-// than read from runtime) so tests can exercise any platform's entry.
+// NativeEntry 为给定平台解析原生入口点，检查它在 package 内并且是常规文件。
+// 调用方在启动前仍要重新验证它的校验和（见 native.go）。goos/goarch 由参数传入
+// （而不是从 runtime 读取），使测试能演练任何平台的入口。
 func (p *Package) NativeEntry(goos, goarch string) (rel string, abs string, err error) {
 	key := platformKey(goos, goarch)
 	rel, ok := p.Manifest.Entry[key]

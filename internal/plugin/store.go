@@ -13,71 +13,69 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// The installed-plugin store: the on-disk record of which plugin packages the
-// user has installed, mirroring magpie's plugins.json (Entry{Spec,Off}).
+// 已安装插件存储：用户已安装哪些插件包的磁盘记录，
+// 对应 magpie 的 plugins.json (Entry{Spec,Off})。
 //
-// It lives under env.Config()/sensesearch/, so it inherits FAKE_ROOT: a test
-// that sets FAKE_ROOT redirects the entire store and every installed plugin
-// tree into the fixture, and the engine can be exercised end-to-end with no
-// possibility of touching real data.
+// 它位于 env.Config()/sensesearch/ 下，因此继承 FAKE_ROOT：设置 FAKE_ROOT 的测试
+// 会把整个存储和每一棵已安装插件树重定向进 fixture，从而可以端到端地运行 engine，
+// 绝无触碰真实数据的可能。
 
-// Kinds of plugin package.
+// 插件包的种类。
 const (
 	KindDeclarative = "declarative"
 	KindNative      = "native"
 )
 
-// Entry is one installed plugin package.
+// Entry 是一个已安装的插件包。
 type Entry struct {
-	// ID is the package id ([a-z0-9][a-z0-9-]*). It equals the install dir name.
+	// ID 是包 id ([a-z0-9][a-z0-9-]*)。它等于安装目录名。
 	ID string `json:"id"`
-	// Name is the human-readable name from plugin.yaml.
+	// Name 是来自 plugin.yaml 的给人看的名字。
 	Name string `json:"name"`
-	// Version is the version string from plugin.yaml; the update checker compares it.
+	// Version 是来自 plugin.yaml 的版本字符串；更新检查器会比对它。
 	Version string `json:"version"`
-	// Kind is "declarative" or "native".
+	// Kind 是 "declarative" 或 "native"。
 	Kind string `json:"kind"`
-	// Spec is how it was added: "market:<id>", "https://…", or "local:<path>".
+	// Spec 是它的来源："market:<id>"、"https://…" 或 "local:<path>"。
 	Spec string `json:"spec"`
-	// Enabled is false for a plugin the user turned off. A disabled plugin is
-	// loaded by the store but contributes no agents (see InstalledPlugins).
+	// Enabled 对于用户关闭的插件为 false。被禁用的插件会被存储加载，
+	// 但不提供任何 agent（见 InstalledPlugins）。
 	Enabled bool `json:"enabled"`
-	// InstallPath is the absolute directory the package was extracted into. It
-	// is always under PluginDir(env); Uninstall refuses anything else.
+	// InstallPath 是包被解压到的绝对目录。它总是在 PluginDir(env) 之下；
+	// Uninstall 拒绝其它任何东西。
 	InstallPath string `json:"installPath"`
-	// Sha512 is the hex sha512 of the installed tree/tarball, recorded at
-	// install time and re-verified before a native plugin is launched.
+	// Sha512 是已安装树/tarball 的 hex sha512，在安装时记录，
+	// 并在原生插件启动前重新验证。
 	Sha512 string `json:"sha512,omitempty"`
-	// Capabilities is the native capability list (agents, detect, hooks, ui).
+	// Capabilities 是原生 capability 列表 (agents, detect, hooks, ui)。
 	Capabilities []string `json:"capabilities,omitempty"`
-	// Entry is the resolved native entrypoint (relative to InstallPath).
+	// Entry 是解析后的原生入口点（相对 InstallPath）。
 	Entry string `json:"entry,omitempty"`
-	// InstalledAt records when it was added.
+	// InstalledAt 记录它何时被添加。
 	InstalledAt time.Time `json:"installedAt"`
 }
 
-// Store is the installed-plugin record. It is safe for concurrent use.
+// Store 是已安装插件记录。它对并发使用是安全的。
 type Store struct {
 	mu      sync.Mutex
 	path    string
 	entries []Entry
 }
 
-// PluginDir returns the base directory installed plugin packages live in.
-// Derived from env.Config(), so FAKE_ROOT redirects it for tests.
+// PluginDir 返回已安装插件包所在的基目录。
+// 它派生自 env.Config()，因此 FAKE_ROOT 会为测试重定向它。
 func PluginDir(env paths.Env) string {
 	return filepath.Join(env.Config(), "sensesearch", "plugins")
 }
 
-// StorePath returns the on-disk path of the installed-plugin record.
+// StorePath 返回已安装插件记录的磁盘路径。
 func StorePath(env paths.Env) string {
 	return filepath.Join(PluginDir(env), "installed.json")
 }
 
-// LoadStore reads the installed-plugin record. A missing file is an empty
-// store, not an error (nothing installed yet). A present-but-unreadable or
-// corrupt record is an error — never silently treated as "nothing installed",
-// because that would drop tighten-only overlays from plugins the user relies on.
+// LoadStore 读取已安装插件记录。文件缺失视为空存储，不是错误（尚未安装任何东西）。
+// 存在但不可读或已损坏的记录是错误 —— 绝不会静默当作"没有安装任何东西"，
+// 因为那会丢掉用户依赖的插件提供的 tighten-only 叠加层。
 func LoadStore(env paths.Env) (*Store, error) {
 	s := &Store{path: StorePath(env)}
 	b, err := os.ReadFile(s.path)
@@ -98,7 +96,7 @@ func LoadStore(env paths.Env) (*Store, error) {
 	return s, nil
 }
 
-// List returns every installed entry, sorted by ID.
+// List 返回每一个已安装条目，按 ID 排序。
 func (s *Store) List() []Entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,7 +106,7 @@ func (s *Store) List() []Entry {
 	return out
 }
 
-// Get returns one entry by ID.
+// Get 按 ID 返回一个条目。
 func (s *Store) Get(id string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -120,13 +118,13 @@ func (s *Store) Get(id string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// Enabled reports whether an installed plugin is on.
+// Enabled 报告某个已安装插件是否开启。
 func (s *Store) Enabled(id string) bool {
 	e, ok := s.Get(id)
 	return ok && e.Enabled
 }
 
-// SetEnabled turns a plugin on or off. It returns an error if no such plugin.
+// SetEnabled 开启或关闭一个插件。若不存在该插件则返回错误。
 func (s *Store) SetEnabled(id string, on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,7 +142,7 @@ func (s *Store) SetEnabled(id string, on bool) error {
 	return s.saveLocked()
 }
 
-// Add upserts an entry by ID.
+// Add 按 ID upsert 一个条目。
 func (s *Store) Add(e Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,9 +156,8 @@ func (s *Store) Add(e Entry) error {
 	return s.saveLocked()
 }
 
-// Remove drops an entry by ID and returns the removed entry. It removes the
-// record only — deleting the package directory is the caller's job (see
-// Uninstall), so this method never touches the filesystem beyond the record.
+// Remove 按 ID 删除一个条目并返回被删的条目。它只删除记录 —— 删除包目录是调用方的
+// 职责（见 Uninstall），因此本方法除记录外绝不触碰文件系统。
 func (s *Store) Remove(id string) (Entry, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -174,11 +171,10 @@ func (s *Store) Remove(id string) (Entry, bool, error) {
 	return Entry{}, false, nil
 }
 
-// saveLocked writes the record atomically (temp file + rename). Callers hold mu.
+// saveLocked 原子性地写记录（临时文件 + rename）。调用方持有 mu。
 //
-// Atomicity matters: installed.json is read on every scan, and a torn write
-// must never be read as "no plugins" (which would silently drop the
-// tighten-only overlays a plugin contributes).
+// 原子性很重要：installed.json 在每次扫描时都被读取，一次撕裂写入
+// 绝不能被读成"无插件"（那会静默丢掉某个插件提供的 tighten-only 叠加层）。
 func (s *Store) saveLocked() error {
 	sort.Slice(s.entries, func(i, j int) bool { return s.entries[i].ID < s.entries[j].ID })
 	b, err := json.MarshalIndent(s.entries, "", "  ")
@@ -209,7 +205,6 @@ func (s *Store) saveLocked() error {
 	return nil
 }
 
-// ErrNotInPluginDir marks an install path that is not under PluginDir. Uninstall
-// refuses such a path rather than delete it, so a corrupted store record can
-// never aim the uninstaller at a real cache or config directory.
+// ErrNotInPluginDir 标记一个不在 PluginDir 之下的安装路径。Uninstall 拒绝这样的路径
+// 而不是删除它，因此一条损坏的存储记录绝不能把卸载器指向真实的缓存或 config 目录。
 var ErrNotInPluginDir = errors.New("install path is not under the plugin directory")

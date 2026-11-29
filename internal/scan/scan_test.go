@@ -12,8 +12,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/registry"
 )
 
-// buildEnv points "~" at a real temp dir so the scanner walks a fixture tree
-// we control completely. No real agent dirs are touched.
+// buildEnv 把 "~" 指向一个真实的临时目录，这样 scanner 遍历的是一棵
+// 我们完全掌控的 fixture 树。不会触碰任何真实 agent 目录。
 func buildEnv(t *testing.T, home string) paths.Env {
 	t.Helper()
 	return paths.Env{
@@ -41,15 +41,15 @@ func mk(t *testing.T, base, rel string, size int, old bool) string {
 
 func TestScan_FindsCandidatesAndLocksProtected(t *testing.T) {
 	home := t.TempDir()
-	// An old safe cache file under claude. The "cache" target is "contents",
-	// so its children become candidates.
+	// claude 下一个旧的 safe 缓存文件。"cache" 目标是 "contents"，
+	// 因此它的子项会成为 candidates。
 	mk(t, home, ".claude/cache/oldcache.bin", 2048, true)
-	// A credentials file sitting inside a scanned target: the guard must lock
-	// it by basename regardless of where it lives.
+	// 一个位于被扫描目标内部的凭据文件：守卫必须按 basename 将其
+	// 锁定，无论它身在何处。
 	mk(t, home, ".claude/cache/.credentials.json", 10, true)
-	// A recent session project (under 24h): the "projects" target is
-	// "contents", so its top-level child "freshproj" becomes a candidate and
-	// must not be pre-selected.
+	// 一个新近的会话项目（24h 以内）："projects" 目标是
+	// "contents"，因此其顶层子项 "freshproj" 会成为 candidate，
+	// 且一定不能被预选中。
 	mk(t, home, ".claude/projects/freshproj/session.jsonl", 4096, false)
 
 	env := buildEnv(t, home)
@@ -75,7 +75,7 @@ func TestScan_FindsCandidatesAndLocksProtected(t *testing.T) {
 			if !c.Selected {
 				t.Error("old safe cache should be pre-selected (risk=safe)")
 			}
-			// 72h = 3 days -> AgeWeek bucket.
+			// 72h = 3 天 -> AgeWeek 桶。
 			if c.AgeBucket != domain.AgeWeek {
 				t.Errorf("expected AgeWeek for a 3-day-old file, got %v", c.AgeBucket)
 			}
@@ -122,8 +122,8 @@ func TestScan_ContentsSplitsByTopLevelChild(t *testing.T) {
 		t.Fatalf("scan failed: %v", err)
 	}
 
-	// The computer-use target is "contents", so we expect one candidate per
-	// top-level child (alpha, beta), each with its own subtree size.
+	// computer-use 目标是 "contents"，因此我们预期每个
+	// 顶层子项（alpha、beta）各有一个 candidate，且各自带有自己的子树大小。
 	byPath := map[string]domain.Candidate{}
 	for _, c := range res.Candidates {
 		if c.ComponentID == "computer-use" {
@@ -148,9 +148,9 @@ func TestScan_ContentsSplitsByTopLevelChild(t *testing.T) {
 
 func TestScan_SkipsSymlinksWhenSizing(t *testing.T) {
 	home := t.TempDir()
-	// A real target dir with one file.
+	// 一个含单个文件的真实目标目录。
 	mk(t, home, ".gemini/cache/real.bin", 500, true)
-	// A symlink pointing OUTSIDE the tree, at a big external file.
+	// 一个指向目录树之外的 symlink，指向一个很大的外部文件。
 	external := filepath.Join(t.TempDir(), "huge.bin")
 	os.WriteFile(external, make([]byte, 1<<20), 0o644)
 	os.Symlink(external, filepath.Join(home, ".gemini/cache/link.bin"))
@@ -163,9 +163,9 @@ func TestScan_SkipsSymlinksWhenSizing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
 	}
-	// The gemini cache target is "contents", so children are sized. The
-	// symlink's own (tiny) size counts, NOT the 1MB target. We assert the
-	// real file is found and that no candidate balloons to ~1MB.
+	// gemini cache 目标是 "contents"，因此子项会被计算大小。计入的是
+	// symlink 自身（很小的）大小，而不是 1MB 的目标文件。我们断言
+	// 真实文件被找到，且没有任何 candidate 膨胀到约 1MB。
 	var realFound bool
 	for _, c := range res.Candidates {
 		if c.DisplayPath == "~/.gemini/cache/real.bin" {
@@ -184,7 +184,7 @@ func TestScan_SkipsSymlinksWhenSizing(t *testing.T) {
 }
 
 func TestScan_UnknownAgentAbsentYieldsNothing(t *testing.T) {
-	home := t.TempDir() // empty home: nothing installed
+	home := t.TempDir() // 空 home：什么都没安装
 	env := buildEnv(t, home)
 	reg := registry.Builtins(env)
 	sc := New(Options{Env: env})

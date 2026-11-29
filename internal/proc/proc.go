@@ -1,33 +1,29 @@
-// Package proc abstracts "which agent processes are running" behind an
-// interface.
+// Package proc 把"哪些 agent 进程正在运行"抽象到一个接口背后。
 //
-// Detection drives the running-process lock: if an agent is live, policy
-// refuses to delete its non-RunSafe data (a scan/delete race would corrupt a
-// session). The interface keeps process enumeration testable — the core is fed
-// a fake proclist in tests rather than shelling out.
+// 检测结果驱动运行中进程锁：如果某个 agent 正在运行，policy 会拒绝删除其
+// 非 RunSafe 数据（扫描/删除之间的竞争会损坏会话）。该接口让进程枚举保持可
+// 测试——在测试中核心被喂入一个伪造的进程列表，而不是真正去调用系统命令。
 //
-// Platform implementations are selected by build tag (proc_darwin.go,
-// proc_windows.go); a test can supply a static Procs directly.
+// 平台实现由 build tag 选择（proc_darwin.go、proc_windows.go）；
+// 测试也可以直接提供一个静态的 Procs。
 package proc
 
 import "context"
 
-// Procs reports running processes.
+// Procs 报告正在运行的进程。
 type Procs interface {
-	// Running reports the set of process-name prefixes currently live,
-	// matched (case-insensitively) against the supplied prefixes. It returns
-	// the agent-level answer the policy layer needs: for each agent, is a
-	// process whose name matches one of its prefixes running?
+	// Running 报告当前存活的那组进程名前缀，与传入的 prefixes 进行
+	// （大小写不敏感的）匹配。它返回 policy 层所需的 agent 级别答案：
+	// 对每个 agent，是否有名字匹配其某个前缀的进程正在运行？
 	//
-	// Implementations must never require elevated privilege; if enumeration
-	// fails they return an error and the caller treats the agent as "unknown"
-	// (and policy then refuses rather than risk a race).
+	// 实现绝不能要求提升的权限；如果枚举失败，它们返回一个错误，调用方将该
+	// agent 视为 "unknown"（随后 policy 会选择拒绝，而不是冒竞争的风险）。
 	Running(ctx context.Context, prefixes []string) (map[string]bool, error)
 }
 
-// Matcher is a pure helper the platform backends and tests both use: does any
-// process name in live match any prefix? Matching is a case-insensitive
-// substring on the process command line, mirroring cleanzo's normalization.
+// Matcher 是平台后端与测试都会使用的纯辅助函数：live 中的任意进程名是否匹配
+// 任意 prefix？匹配是对进程命令行做大小写不敏感的子串匹配，与 cleanzo 的
+// 归一化方式保持一致。
 func Matcher(live []string, prefixes []string) map[string]bool {
 	out := make(map[string]bool, len(prefixes))
 	for _, p := range prefixes {

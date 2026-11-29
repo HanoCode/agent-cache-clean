@@ -8,16 +8,15 @@ import (
 	"strings"
 )
 
-// WindowsProcs enumerates processes via `tasklist`. Parsed as CSV with
-// CREATE_NO_WINDOW so no console flashes (390's approach). Command lines are
-// lowercased; matching is substring on image name.
+// WindowsProcs 通过 `tasklist` 枚举进程。以 CSV 解析并设 CREATE_NO_WINDOW，
+// 使没有控制台闪出（390 的做法）。命令行转为小写；匹配是对映像名做子串匹配。
 type WindowsProcs struct{}
 
 func New() Procs { return WindowsProcs{} }
 
 func (WindowsProcs) Running(ctx context.Context, prefixes []string) (map[string]bool, error) {
 	cmd := exec.CommandContext(ctx, "tasklist", "/fo", "csv", "/nh")
-	// Hide the console window on Windows GUI launches (best-effort).
+	// 在 Windows GUI 启动时隐藏控制台窗口（尽力而为）。
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
@@ -29,7 +28,7 @@ func (WindowsProcs) Running(ctx context.Context, prefixes []string) (map[string]
 		if line == "" {
 			continue
 		}
-		// CSV: "name","pid",...  take the first field.
+		// CSV: "name","pid",...  取第一个字段。
 		if i := strings.Index(line, `","`); i > 0 {
 			name := strings.Trim(line[1:i], `"`)
 			live = append(live, strings.ToLower(name))

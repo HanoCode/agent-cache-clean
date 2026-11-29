@@ -1,11 +1,10 @@
 //go:build !gui
 
-// SenseScrub — an AI agent cache cleaner for macOS and Windows.
+// SenseScrub —— 面向 macOS 与 Windows 的 AI agent 缓存清理器。
 //
-// main.go is deliberately thin, following magpie: it delegates to
-// internal/cli, which owns dispatch. The GUI (Wails), the menu-bar tray, and
-// the CLI all funnel through the same engine; they are selected by subcommand
-// and build tags, not by divergent entrypoints.
+// main.go 刻意保持单薄，遵循 magpie：它把工作委托给 internal/cli，由后者负责分发。
+// GUI（Wails）、菜单栏托盘和 CLI 都汇入同一个 engine；它们由子命令和 build tag
+// 选择，而不是由各自分叉的入口点。
 package main
 
 import (

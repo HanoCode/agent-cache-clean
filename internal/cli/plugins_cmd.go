@@ -13,11 +13,11 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 )
 
-// cmdPlugins dispatches the `plugins` command group.
+// cmdPlugins 分发 `plugins` 命令组。
 //
-// Mutating subcommands (install/uninstall/update/enable/disable and
-// `market refresh`) are the ONLY networked or disk-writing plugin operations,
-// and each requires an explicit argument. The rest are read-only.
+// 有副作用的子命令（install/uninstall/update/enable/disable 以及
+// `market refresh`）是唯一涉及联网或写磁盘的插件操作，且每一个都需要显式
+// 的参数。其余子命令都是只读的。
 func cmdPlugins(args []string) int {
 	if len(args) == 0 {
 		return cmdPluginsList(nil)
@@ -73,7 +73,7 @@ func cmdPluginsList(args []string) int {
 	env := paths.OS()
 	r, closePlugins := plugin.LoadedPlugins(env)
 	defer closePlugins()
-	_ = r.Build(env) // ensure statuses populated
+	_ = r.Build(env) // 确保状态已填充
 	statuses := r.Statuses()
 
 	if *asJSON {
@@ -115,7 +115,7 @@ func cmdPluginsValidate(args []string) int {
 	arg := fs.Arg(0)
 	var st plugin.Status
 	var err error
-	// Accept either a single declarative file or a plugin package directory.
+	// 接受单个声明式文件或一个插件包目录。
 	if fi, serr := os.Stat(arg); serr == nil && fi.IsDir() {
 		st, err = plugin.ValidatePackage(arg)
 	} else {
@@ -139,7 +139,7 @@ func cmdPluginsDir(args []string) int {
 	})
 }
 
-// cmdPluginsInstall installs from a spec. Networked only for market:/https specs.
+// cmdPluginsInstall 从 spec 安装。仅当 spec 为 market:/https 时才联网。
 func cmdPluginsInstall(args []string) int {
 	fs := flag.NewFlagSet("plugins install", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -166,8 +166,8 @@ func cmdPluginsInstall(args []string) int {
 	return emit(e)
 }
 
-// cmdPluginsUninstall removes an installed plugin. It deletes only the plugin's
-// own package directory under PluginDir; it never touches user data.
+// cmdPluginsUninstall 卸载一个已安装的插件。它只删除 PluginDir 下该插件
+// 自己的包目录；绝不会触碰用户数据。
 func cmdPluginsUninstall(args []string) int {
 	fs := flag.NewFlagSet("plugins uninstall", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -192,8 +192,8 @@ func cmdPluginsUninstall(args []string) int {
 	return emit(map[string]string{"uninstalled": fs.Arg(0)})
 }
 
-// cmdPluginsUpdate updates installed plugins from their market listing.
-// --check lists available updates without applying them (networked, read-only).
+// cmdPluginsUpdate 根据插件的市场清单更新已安装的插件。
+// --check 只列出可用更新而不应用（联网、只读）。
 func cmdPluginsUpdate(args []string) int {
 	fs := flag.NewFlagSet("plugins update", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -210,8 +210,8 @@ func cmdPluginsUpdate(args []string) int {
 	in := &plugin.Installer{Env: env, Store: store, HTTP: netfetch.New()}
 	ctx := context.Background()
 
-	// `--check` is the read-only "what's available" listing; it still fetches the
-	// market because that's what an update check means, but applies nothing.
+	// `--check` 是只读的"有哪些可用"清单；它仍会拉取市场数据（因为更新检查的
+	// 含义就在于此），但不应用任何更改。
 	if *check {
 		pending, err := in.PendingUpdates(ctx, "")
 		if err != nil {
@@ -233,9 +233,9 @@ func cmdPluginsUpdate(args []string) int {
 	return emit(map[string]any{"updated": updated})
 }
 
-// cmdPluginsMarket browses the market. `list` (default) uses the built-in/cached
-// copy with NO network; `refresh` fetches registry.json over the network;
-// `show <id>` prints one listing.
+// cmdPluginsMarket 浏览市场。`list`（默认）使用内置/缓存的副本，完全不联网；
+// `refresh` 通过网络拉取 registry.json；
+// `show <id>` 打印单条清单。
 func cmdPluginsMarket(args []string) int {
 	env := paths.OS()
 	sub := "list"
@@ -245,7 +245,7 @@ func cmdPluginsMarket(args []string) int {
 	switch sub {
 	case "list":
 		idx := plugin.LoadBuiltinMarket()
-		// Prefer the cached copy from a previous refresh, when present.
+		// 若存在之前 refresh 得到的缓存副本，优先使用它。
 		if cached, ok := plugin.CachedMarket(env); ok {
 			idx = cached
 		}
@@ -300,8 +300,8 @@ func cmdPluginsMarketList(args []string, idx plugin.MarketIndex) int {
 	return 0
 }
 
-// cmdPluginsSetEnabled flips a plugin's enabled flag in the store. It writes no
-// files and deletes nothing — a disabled plugin just contributes no agents.
+// cmdPluginsSetEnabled 在 store 中翻转插件的 enabled 标志。它不写任何文件，
+// 也不删除任何东西——被禁用的插件只是不再贡献 agent。
 func cmdPluginsSetEnabled(args []string, on bool) int {
 	verb := "enable"
 	if !on {

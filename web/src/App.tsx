@@ -22,6 +22,7 @@ import {
 import type { AgentRollup } from "@/store";
 import type { Candidate, Preferences, ScanResult } from "@/types";
 import { RISK_META } from "@/types";
+import { Clean, History, Scan, Storage } from "@/bindings/github.com/HanoCode/agent-cache-clean/senseservice";
 
 const DEFAULT_PREFS: Preferences = {
   theme: "dusk",
@@ -33,12 +34,9 @@ const DEFAULT_PREFS: Preferences = {
   trashRetentionDays: 30,
 };
 
-/** Shape the backend must provide. Matches `scan` JSON output. */
-type ScanLoader = () => Promise<ScanResult>;
-
 /**
  * Shape of a clean request/response, mirroring the backend's CleanResult
- * (web/wailsjs/go/models.ts gui.CleanResult). confirm=true actually deletes;
+ * (web/src/bindings/.../internal/gui/models.ts gui.CleanResult)。confirm=true 才真正删除；
  * confirm=false returns a dry-run preview and deletes nothing.
  */
 type CleanResult = {
@@ -51,8 +49,8 @@ type CleanResult = {
   reclaimed?: number;
   recordId?: string;
   trash?: string;
-  paths?: string[];
-  skipped?: { path: string; reason: string }[];
+  paths?: string[] | null;
+  skipped?: { path: string; reason: string }[] | null;
 };
 
 /** One past cleanup, mirroring gui.HistoryRecord. */
@@ -66,20 +64,6 @@ type HistoryRecord = {
   reversibleUntil: string;
 };
 
-/** The methods the desktop backend exposes to the UI. */
-type BackendApp = {
-  Scan?: ScanLoader;
-  Clean?: (args: {
-    confirm: boolean;
-    allowSensitive: boolean;
-    hardDelete: boolean;
-    maxEntries: number;
-    maxBytes: number;
-  }) => Promise<CleanResult>;
-  History?: () => Promise<{ records: HistoryRecord[]; count: number }>;
-  Storage?: () => Promise<StorageNode>;
-};
-
 /** One node of the storage-occupancy tree (mirrors engine.StorageNode). */
 type StorageNode = {
   id: string;
@@ -87,41 +71,36 @@ type StorageNode = {
   path: string;
   size: number;
   fileCount: number;
-  children: StorageNode[];
+  // Go 的 nil slice 生成为 null，因此这里必须允许 null。
+  children: StorageNode[] | null;
   agent: string;
   kind: string;
   risk: string;
   locked: boolean;
 };
 
-declare global {
-  interface Window {
-    go?: { main?: { App?: BackendApp } };
-  }
-}
-
-function backend(): BackendApp | undefined {
-  return window.go?.main?.App;
-}
-
+/**
+ * 读取扫描结果。优先走 Wails v3 生成的绑定（桌面应用）。
+ * 只有在开发模式（浏览器里没有桌面后端）下，绑定失败才回退到 scan.json；
+ * 生产构建中绑定失败是真错误，必须上抛，不能静默吞掉。
+ */
 async function loadScan(): Promise<Candidate[]> {
-  // 1) Wails binding (desktop app, M2).
-  const scan = backend()?.Scan;
-  if (scan) {
-    const res = await scan();
-    return res.candidates ?? [];
+  try {
+    const res = await Scan();
+    // 生成的 CandidateJSON 与 Candidate 结构兼容；Kind/Risk 等字段在生成代码中是 string。
+    return (res.candidates ?? []) as Candidate[];
+  } catch (err) {
+    if (!import.meta.env.DEV) throw err;
   }
-  // 2) Dev fallback: a scan.json placed in web/public/ or served at root.
+  // 开发模式：读取 web/public/scan.json（由 `sensesearch scan --pretty` 生成）。
   try {
     const r = await fetch("/scan.json", { cache: "no-store" });
-    if (r.ok) {
-      const data = (await r.json()) as ScanResult;
-      return data.candidates ?? [];
-    }
+    if (!r.ok) return [];
+    const data = (await r.json()) as ScanResult;
+    return data.candidates ?? [];
   } catch {
-    // no dev fixture — fall through to empty
+    return [];
   }
-  return [];
 }
 
 /** Short avatar label: first letter, or a known acronym for multi-word names. */
@@ -327,7 +306,7 @@ function StorageView({
   }
 
   const current = drill.length > 0 ? drill[drill.length - 1] : root;
-  const children = [...current.children].sort((a, b) => b.size - a.size);
+  const children = [...(current.children ?? [])].sort((a, b) => b.size - a.size);
   const parentSize = current.size || 1;
   // Breadcrumb = root plus the drill path, so you can jump to any ancestor.
   const crumbs = [root, ...drill];
@@ -378,7 +357,7 @@ function StorageView({
                   border: "1px solid var(--line)",
                   borderRadius: "var(--r-md)",
                   padding: "10px 14px",
-                  cursor: c.children.length > 0 ? "pointer" : "default",
+                  cursor: (c.children?.length ?? 0) > 0 ? "pointer" : "default",
                 }}
               >
                 <div style={{ minWidth: 0 }}>
@@ -459,15 +438,10 @@ export function App() {
 
   // Load past cleanups when the history view opens (lazy, read-only).
   const loadHistory = useCallback(async () => {
-    const hist = backend()?.History;
-    if (!hist) {
-      setHistoryErr("桌面后端未就绪");
-      return;
-    }
     setHistoryLoading(true);
     setHistoryErr(null);
     try {
-      const res = await hist();
+      const res = await History();
       setHistory(res.records ?? []);
     } catch (e) {
       setHistoryErr(e instanceof Error ? e.message : String(e));
@@ -487,15 +461,10 @@ export function App() {
   const [drill, setDrill] = useState<StorageNode[]>([]);
 
   const loadStorage = useCallback(async () => {
-    const fn = backend()?.Storage;
-    if (!fn) {
-      setStorageErr("桌面后端未就绪");
-      return;
-    }
     setStorageLoading(true);
     setStorageErr(null);
     try {
-      setStorageRoot(await fn());
+      setStorageRoot(await Storage());
       setDrill([]);
     } catch (e) {
       setStorageErr(e instanceof Error ? e.message : String(e));
@@ -545,24 +514,18 @@ export function App() {
   /** Run the cleanup. confirm=true actually deletes; false is a dry preview. */
   const runClean = useCallback(
     async (confirm: boolean) => {
-      const clean = backend()?.Clean;
-      if (!clean) {
-        setCleanErr("桌面后端未就绪（开发模式下无清理后端）");
-        return;
-      }
       setCleaning(true);
       setCleanErr(null);
       setCleanDone(null);
       try {
-        const res = await clean({
+        const res = await Clean(
           confirm,
-          // Sensitive items are only included when the user has acknowledged
-          // them in the confirm dialog (confirm=true). A dry preview shows them.
-          allowSensitive: confirm ? true : true,
-          hardDelete: false, // GUI is trash-only; hard delete needs explicit opt-in UI (not wired).
-          maxEntries: 0,
-          maxBytes: 0,
-        });
+          // 敏感项只在用户于确认弹窗中确认后（confirm=true）才纳入；dry-run 预览会展示它们。
+          true,
+          false, // GUI 仅支持进废纸篓；硬删除需要显式的 UI 入口（尚未接入）。
+          0,
+          0,
+        );
         if (res.dryRun) {
           setConfirmOpen(true);
         } else {
@@ -593,6 +556,8 @@ export function App() {
       data-prefs-theme={prefs.theme}
       data-prefs-accent={prefs.accent}
     >
+      {/* 与原型一致：侧栏与主区同处 .body（横向 flex） */}
+      <div className="body">
       <aside className="sidebar">
         <nav className="nav">
           <button
@@ -950,6 +915,7 @@ export function App() {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

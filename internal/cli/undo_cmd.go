@@ -14,9 +14,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
 
-// cmdUndo reverses the most recent reversible cleanup by moving each item
-// back from its trashed location to its original path. It does NOT delete
-// anything; it only renames trashed items back into place.
+// cmdUndo 通过把每个条目从回收站位置移回原路径，撤销最近一次可恢复的清理。
+// 它不删除任何东西；只把回收站中的条目重命名回原处。
 func cmdUndo(args []string) int {
 	fs := flag.NewFlagSet("undo", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)

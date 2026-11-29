@@ -1,46 +1,46 @@
-// Package domain defines the core vocabulary shared by every layer:
-// scan, plan, clean, report, the GUI, and the CLI.
+// Package domain 定义所有层共享的核心词汇：
+// scan、plan、clean、report、GUI 和 CLI。
 //
-// The types here are intentionally free of I/O and platform concerns so
-// they can be reasoned about and unit-tested in isolation.
+// 这里的类型刻意不涉及任何 I/O 与平台细节，
+// 以便独立推理和单元测试。
 package domain
 
 import "time"
 
-// Risk is the five-tier safety classification plus an "unknown" bucket.
+// Risk 是五级安全分类，外加一个 "unknown"（未知）桶。
 //
-// It is the single most important semantic in the product: it is the only
-// thing that decides whether a candidate is pre-selected, offered, or
-// locked. The UI, CLI, planner, and executor must all agree on it.
+// 它是产品中最重要的语义：它是唯一决定一个候选项
+// 是被预选、被提供还是被锁定的东西。UI、CLI、plan 和 executor
+// 必须在这一点上完全一致。
 type Risk string
 
 const (
-	// RiskProtected: config, credentials, keys, skill/plugin bodies, the
-	// version in use. Never offered for cleaning. UI locks it.
+	// RiskProtected：配置、凭证、密钥、skill/plugin 本体、正在使用的
+	// 版本。绝不作为清理项提供。UI 锁定它。
 	RiskProtected Risk = "protected"
 
-	// RiskSensitive: conversation history, local models, VM images.
-	// Offered per project/month, never pre-selected, last 24h guarded.
+	// RiskSensitive：会话历史、本地模型、虚拟机镜像。
+	// 按项目/月提供，绝不预选，最近 24h 受保护。
 	RiskSensitive Risk = "sensitive"
 
-	// RiskRegret: regrows or re-downloads cheaply (prompt history, file
-	// snapshots, generated images). Offered, not pre-selected.
+	// RiskRegret：会廉价重新生成或重新下载的（提示词历史、文件
+	// 快照、生成图片）。提供，但不预选。
 	RiskRegret Risk = "regret"
 
-	// RiskConfirm: logs, old versions, temp files. Offered, not pre-selected.
+	// RiskConfirm：日志、旧版本、临时文件。提供，但不预选。
 	RiskConfirm Risk = "confirm"
 
-	// RiskSafe: pure caches that regenerate automatically. Pre-selected.
+	// RiskSafe：会自动重新生成的纯缓存。预选。
 	RiskSafe Risk = "safe"
 
-	// RiskUnknown: looks AI-related but has no rule. Listed with its size
-	// so nothing is hidden, but NEVER offered for cleaning.
+	// RiskUnknown：看起来与 AI 相关但没有匹配规则。连同大小一起列出，
+	// 不隐藏任何东西，但绝不作为清理项提供。
 	RiskUnknown Risk = "unknown"
 )
 
-// Selectable reports whether a risk tier may ever be checked by the user.
-// Protected and Unknown are structurally non-selectable — this is enforced
-// here, in the domain, so no UI or CLI path can accidentally unlock them.
+// Selectable 报告某个风险等级是否允许被用户勾选。
+// Protected 和 Unknown 在结构上不可勾选 —— 这一约束在这里、在 domain 层
+// 强制执行，从而任何 UI 或 CLI 路径都无法意外解锁它们。
 func (r Risk) Selectable() bool {
 	switch r {
 	case RiskProtected, RiskUnknown:
@@ -50,91 +50,87 @@ func (r Risk) Selectable() bool {
 	}
 }
 
-// DefaultSelected reports the initial checkbox state for a target of this
-// risk. Only RiskSafe is pre-selected (cx-clear's `defaultSelected` rule),
-// with one documented exception handled at the target level: a Safe item
-// that is expensive to rebuild sets its own defaultSelected=false.
+// DefaultSelected 报告该风险等级下某个目标的复选框初始状态。
+// 只有 RiskSafe 会被预选（cx-clear 的 `defaultSelected` 规则），
+// 但在 target 层处理一个已记录的例外：重建代价高的 Safe 项
+// 会把自己的 defaultSelected 设为 false。
 func (r Risk) DefaultSelected() bool { return r == RiskSafe }
 
-// Kind classifies WHAT a piece of data is, independent of which agent owns
-// it. It drives UI grouping, the tag system, and per-kind safety rules
-// (e.g. credentials are force-protected regardless of agent).
+// Kind 描述某个数据是什么，与它属于哪个 agent 无关。
+// 它驱动 UI 分组、标签系统和按 kind 的安全规则
+// （例如凭证无论属于哪个 agent 都强制保护）。
 type Kind string
 
 const (
-	KindSession   Kind = "session"    // conversation / transcript history
-	KindPlugin    Kind = "plugin"     // plugin/marketplace caches
-	KindSkill     Kind = "skill"      // skill bodies (protected) vs runtime cache
-	KindMCP       Kind = "mcp"        // MCP server caches, npx/uv temp packages
-	KindCodegraph Kind = "codegraph"  // codegraph index directories
-	KindDepCache  Kind = "depcache"   // npm/pnpm/uv/pip/go/cargo dependency caches
-	KindLog       Kind = "log"        // logs, crash dumps
-	KindTemp      Kind = "temp"       // temp dirs, computer-use scratch
-	KindModel     Kind = "model"      // model weights (force-protected)
-	KindConfig    Kind = "config"     // config files (force-protected)
-	KindCred      Kind = "credential" // credentials / keys (force-protected)
+	KindSession   Kind = "session"    // 会话 / 转写历史
+	KindPlugin    Kind = "plugin"     // plugin / marketplace 缓存
+	KindSkill     Kind = "skill"      // skill 本体（受保护）与运行时缓存的区分
+	KindMCP       Kind = "mcp"        // MCP 服务器缓存、npx/uv 临时包
+	KindCodegraph Kind = "codegraph"  // codegraph 索引目录
+	KindDepCache  Kind = "depcache"   // npm/pnpm/uv/pip/go/cargo 依赖缓存
+	KindLog       Kind = "log"        // 日志、崩溃转储
+	KindTemp      Kind = "temp"       // 临时目录、computer-use 草稿
+	KindModel     Kind = "model"      // 模型权重（强制保护）
+	KindConfig    Kind = "config"     // 配置文件（强制保护）
+	KindCred      Kind = "credential" // 凭证 / 密钥（强制保护）
 	KindOther     Kind = "other"
 )
 
-// TargetKind describes HOW a Target's path should be interpreted and how
-// deletion treats it. These mirror the cleaning modes proven by 390 and
-// cx-clear.
+// TargetKind 描述 Target 的路径应当如何被解释，
+// 以及删除时如何处理它。它们对应 390 与 cx-clear 已验证的清理模式。
 type TargetKind string
 
 const (
-	// TargetDirectory deletes the directory itself.
+	// TargetDirectory 删除目录本身。
 	TargetDirectory TargetKind = "directory"
-	// TargetContents empties a directory but keeps the directory. Many
-	// tools require the directory to exist at startup.
+	// TargetContents 清空目录但保留目录。很多工具要求目录在启动时存在。
 	TargetContents TargetKind = "contents"
-	// TargetFile deletes a single file.
+	// TargetFile 删除单个文件。
 	TargetFile TargetKind = "file"
-	// TargetGlob deletes every path matching a glob pattern.
+	// TargetGlob 删除匹配某个 glob 模式的每条路径。
 	TargetGlob TargetKind = "glob"
-	// TargetStaleVersions groups entries by name-version and keeps only the
-	// newest (Electron updater leftovers, old runtimes).
+	// TargetStaleVersions 按 name-version 给条目分组，只保留最新的
+	// （Electron 更新器残留、旧运行时）。
 	TargetStaleVersions TargetKind = "stale_versions"
 )
 
-// Target is one cleanable path under an agent's home. A component owns
-// several targets; each is judged independently.
+// Target 是 agent 主目录下一个可清理的路径。一个 component 拥有
+// 多个 target，每个都被独立判断。
 type Target struct {
-	ID          string     // stable id, unique within the component
-	RelPath     string     // relative to the agent home, "/"-separated, may contain globs
-	Kind        TargetKind // how to interpret RelPath
+	ID          string     // 稳定 id，在 component 内唯一
+	RelPath     string     // 相对 agent 主目录，"/" 分隔，可含 glob
+	Kind        TargetKind // 如何解释 RelPath
 	Risk        Risk
-	Description string // human text: what it is + what happens if deleted
+	Description string // 给人看的文字：它是什么 + 删除后会怎样
 
-	// AgeBy controls the time filter. "" disables it; "entry" uses the
-	// newest mtime among each top-level subdirectory's contents; "file"
-	// uses the file's own mtime.
+	// AgeBy 控制时间过滤器。"" 表示禁用；"entry" 用每个顶层子目录内容中
+	// 最新的 mtime；"file" 用文件自身的 mtime。
 	AgeBy string
-	// Age is the minimum age (relative to now) before a candidate is
-	// considered cleanable. Zero means "any age".
+	// Age 是候选项被视为可清理前的最小年龄（相对当前时间）。
+	// 零表示"任意年龄"。
 	Age time.Duration
 
-	// DefaultSelected overrides Risk.DefaultSelected() when non-nil. Used
-	// for the documented exception: an expensive-to-rebuild Safe item sets
-	// false so it is not pre-checked.
+	// DefaultSelected 在非 nil 时覆盖 Risk.DefaultSelected()。用于那个
+	// 已记录的例外：重建代价高的 Safe 项把它设为 false，从而不被预勾。
 	DefaultSelected *bool
 
-	// RunSafe marks a target that may be deleted even while the owning
-	// agent process is running — reserved for genuinely safe temp dirs.
+	// RunSafe 标记一个即便所属 agent 进程正在运行也可以删除的 target
+	// —— 专用于真正安全的临时目录。
 	RunSafe bool
 }
 
-// AgentComponent groups the cleanable data of one kind under one agent
-// (e.g. codex.sessions, codex.plugins). It is the unit the UI's per-agent
-// view expands.
+// AgentComponent 把同一个 agent 下同一类可清理数据归为一组
+// （例如 codex.sessions、codex.plugins）。它是 UI 的按 agent 视图
+// 所展开的单位。
 type AgentComponent struct {
-	ID      string // unique within the agent, e.g. "sessions"
-	Label   string // display name, e.g. "会话记录"
+	ID      string // 在 agent 内唯一，例如 "sessions"
+	Label   string // 显示名，例如 "会话记录"
 	Kind    Kind
 	Targets []Target
 }
 
-// DesktopAppSpec locates an agent's desktop-app form, which often keeps its
-// own cache separate from the CLI form.
+// DesktopAppSpec 定位 agent 的桌面端形态，桌面端通常维护
+// 与 CLI 形态分离的独立缓存。
 type DesktopAppSpec struct {
 	MacApp      string // e.g. "ChatGPT.app"
 	MacBundleID string // e.g. "com.openai.codex"
@@ -142,37 +138,37 @@ type DesktopAppSpec struct {
 	WinMSIX     string // e.g. "OpenAI.Codex_"
 }
 
-// Agent describes one AI agent in both its CLI and desktop forms. This is
-// magpie's Agent concept re-purposed: instead of "the config file magpie
-// edits", it is "the cache dirs SenseScrub cleans".
+// Agent 描述一个 AI agent 的 CLI 与桌面两种形态。这是 magpie 的
+// Agent 概念的复用：不再是"magpie 编辑的配置文件"，
+// 而是"SenseScrub 清理的缓存目录"。
 type Agent struct {
 	ID      string
 	Name    string
-	Icon    string // emoji or single glyph
-	Color   string // hex, used by the UI
+	Icon    string // emoji 或单个字形
+	Color   string // 十六进制，供 UI 使用
 	Aliases []string
 
-	Home string // dot-folder, e.g. "~/.claude"
-	Bin  string // executable name on PATH, used for detection
+	Home string // 点目录，例如 "~/.claude"
+	Bin  string // PATH 上的可执行文件名，用于检测
 
 	Desktop DesktopAppSpec
 
-	// RunningProcessPrefixes are process-name prefixes used to detect a
-	// running instance (which locks its non-run-safe targets).
+	// RunningProcessPrefixes 是用于检测运行中实例的进程名前缀
+	// （运行中的实例会锁定其非 run-safe 的 target）。
 	RunningProcessPrefixes []string
 
 	Components []AgentComponent
 
-	// Protected are paths (relative to Home) that are force-protected no
-	// matter what any target says.
+	// Protected 是（相对 Home 的）强制保护路径，
+	// 无论任何 target 怎么说都受保护。
 	Protected []string
 }
 
-// TargetKey uniquely identifies a cleanable target across the whole system.
+// TargetKey 在整个系统中唯一标识一个可清理 target。
 //
-// This is a HARD requirement (a cx-clear lesson): target IDs are only unique
-// within a component, so using a bare target ID would let different agents'
-// same-named targets cross-select and cross-delete. Always key by the pair.
+// 这是一条硬性要求（来自 cx-clear 的教训）：target ID 只在 component
+// 内唯一，因此只用裸 target ID 会让不同 agent 的同名 target
+// 发生交叉勾选和交叉删除。始终用这个二元组做 key。
 type TargetKey struct {
 	AgentID     string
 	ComponentID string
@@ -183,9 +179,9 @@ func (k TargetKey) String() string {
 	return k.AgentID + "." + k.ComponentID + "." + k.TargetID
 }
 
-// Candidate is one scanned, tagged cleanable unit — the thing the UI lists
-// and the user checks. It is the join of an Agent + Component + Target plus
-// everything the scanner and tagger learned about it on disk.
+// Candidate 是一个已扫描、已打标签的可清理单元 —— UI 列出、
+// 用户勾选的那个东西。它是 Agent + Component + Target 的组合，
+// 再加上 scanner 和 tagger 在磁盘上了解到的全部信息。
 type Candidate struct {
 	Key          TargetKey
 	AgentName    string
@@ -193,8 +189,8 @@ type Candidate struct {
 	Kind         Kind
 	ComponentID  string
 	TargetID     string
-	ResolvedPath string // absolute path on disk
-	DisplayPath  string // "~/.codex/computer-use/" style for the UI
+	ResolvedPath string // 磁盘上的绝对路径
+	DisplayPath  string // 给 UI 用的 "~/.codex/computer-use/" 风格
 
 	Risk  Risk
 	Size  int64
@@ -203,49 +199,45 @@ type Candidate struct {
 	ModTime   time.Time
 	AgeBucket AgeBucket
 
-	Selected bool // initial checkbox state
+	Selected bool // 复选框初始状态
 
-	Description string // human consequence text
+	Description string // 给人看的后果说明文字
 
-	// Locked reports a structurally non-selectable candidate (protected,
-	// unknown, or behind a running-process guard). The UI renders it
-	// disabled; the executor refuses it outright.
+	// Locked 报告一个结构上不可勾选的候选项（protected、unknown，
+	// 或受运行中进程保护）。UI 把它渲染为禁用；executor 直接拒绝它。
 	Locked bool
-	// LockReason explains why, for the UI tooltip.
+	// LockReason 解释原因，供 UI tooltip 使用。
 	LockReason string
 
-	// RunSafe marks a target deletable even while its agent runs (genuinely
-	// safe temp dirs only). The policy layer reads this to decide whether a
-	// running-process lock applies.
+	// RunSafe 标记一个即便所属 agent 运行也可删除的 target
+	// （仅限真正安全的临时目录）。policy 层读取它来决定是否施加
+	// 运行中进程锁。
 	RunSafe bool
 }
 
-// FileIdentity is the on-disk identity of one path, captured when a plan is
-// frozen and re-verified immediately before deletion (cx-clear's two-phase
-// delete). It defends against TOCTOU races: if a file was created, replaced, or
-// moved between scan and clean, the identity will not match and the executor
-// aborts that target rather than deleting the wrong bytes.
+// FileIdentity 是某条路径在磁盘上的身份，在 plan 冻结时捕获，
+// 并在删除前立即重新验证（cx-clear 的两阶段删除）。
+// 它防御 TOCTOU 竞争：如果文件在 scan 与 clean 之间被创建、替换或移动，
+// 身份将不匹配，executor 会中止该 target，而不是删错字节。
 //
-// On Unix, Dev+Inode come from os.Stat's Sys() (*syscall.Stat_t). On Windows,
-// Inode is the file index and Dev the volume serial where available; when the
-// platform cannot supply a stable identity, IsZero() reports that and the
-// executor falls back to path+size+mtime+ctime matching only.
+// 在 Unix 上，Dev+Inode 来自 os.Stat 的 Sys() (*syscall.Stat_t)。在 Windows 上，
+// Inode 是文件索引，Dev 是卷序列号（如可用）；当平台无法提供稳定身份时，
+// IsZero() 会报告这一点，executor 回退到仅用 path+size+mtime+ctime 匹配。
 type FileIdentity struct {
 	Dev      uint64
 	Inode    uint64
 	Size     int64
 	ModTime  time.Time
 	CTime    time.Time
-	HasInode bool // true when Dev/Inode are meaningful on this platform
+	HasInode bool // 当 Dev/Inode 在此平台上有意义时为 true
 }
 
-// IsZero reports whether no meaningful identity was captured. The executor
-// treats a zero identity as "verify by path+size+mtime only" and is more
-// conservative (aborts on any size or mtime drift).
+// IsZero 报告是否没有捕获到有意义的身份。executor 将零值身份视为
+// "仅按 path+size+mtime 验证"，并更加保守（任何 size 或 mtime 漂移都中止）。
 func (f FileIdentity) IsZero() bool { return !f.HasInode }
 
-// AgeBucket buckets a candidate by recency so the UI can offer
-// "clean everything older than N days" with a live size estimate.
+// AgeBucket 按新近程度给候选项分桶，以便 UI 提供
+// "清理超过 N 天的所有内容"并给出实时大小估算。
 type AgeBucket int
 
 const (
@@ -256,7 +248,7 @@ const (
 	AgeOlder
 )
 
-// BucketFor returns the AgeBucket for a given age.
+// BucketFor 返回给定年龄对应的 AgeBucket。
 func BucketFor(age time.Duration) AgeBucket {
 	d := age / (24 * time.Hour)
 	switch {
@@ -273,17 +265,17 @@ func BucketFor(age time.Duration) AgeBucket {
 	}
 }
 
-// Tag is one entry in the multi-dimensional label system. Tags are
-// orthogonal so the UI can filter by any combination (agent x kind x risk x
-// age x reuse x provenance x form).
+// Tag 是多维标签系统中的一个条目。标签彼此正交，
+// 因此 UI 可以按任意组合过滤（agent x kind x risk x
+// age x reuse x provenance x form）。
 type Tag struct {
 	Dimension string // "agent" | "kind" | "risk" | "age" | "reuse" | "provenance" | "form"
 	Value     string
 }
 
-// PathSnapshot freezes one path that a plan intends to delete, together with
-// the identity captured at freeze time. The executor re-verifies identity
-// before touching anything (two-phase delete, cx-clear's TOCTOU defense).
+// PathSnapshot 冻结 plan 打算删除的一条路径，以及冻结时捕获的身份。
+// executor 在触碰任何东西之前会重新验证身份（两阶段删除，
+// cx-clear 的 TOCTOU 防御）。
 type PathSnapshot struct {
 	Path     string
 	Kind     TargetKind // directory / contents / file / glob / stale_versions
@@ -292,43 +284,42 @@ type PathSnapshot struct {
 	Files    int
 }
 
-// CleanupPlan is a frozen, self-contained description of exactly what will be
-// deleted. It is produced once by the planner, reviewed by the user, and is
-// the ONLY thing the executor will act on. It carries no references to live
-// scanner state, so every invocation is independent.
+// CleanupPlan 是对"将被删除什么"的冻结、自包含描述。
+// 它由 planner 生成一次，经用户审阅，并且是 executor 唯一会执行的东西。
+// 它不携带对活 scanner 状态的引用，因此每次调用都是独立的。
 type CleanupPlan struct {
 	CreatedAt time.Time
-	// Mode is the deletion strategy (trash by default; harddelete opt-in).
+	// Mode 是删除策略（默认 trash；harddelete 需显式选择）。
 	Mode string
-	// Entries are the frozen snapshots to delete, in dependency-safe order
-	// (contents before the directory that holds them, etc.).
+	// Entries 是要删除的冻结快照，按依赖安全顺序排列
+	// （先 contents，再删除容纳它们的目录，等等）。
 	Entries []PathSnapshot
-	// TotalSize and TotalFiles are rollups over Entries for reporting.
+	// TotalSize 和 TotalFiles 是对 Entries 的汇总，用于报告。
 	TotalSize  int64
 	TotalFiles int
 }
 
-// CleanupRecord is the persisted history entry for one completed cleanup. It
-// records where each item went so undo can restore it, and the window during
-// which undo is possible.
+// CleanupRecord 是一次已完成清理的持久化历史条目。
+// 它记录每个条目去了哪里，以便 undo 能恢复它，
+// 以及 undo 可能的时间窗口。
 type CleanupRecord struct {
 	ID        string    `json:"id"`
 	At        time.Time `json:"at"`
 	Mode      string    `json:"mode"`
 	TrashName string    `json:"trash_backend"`
-	// Reclaimed is the total bytes moved (sum over successfully moved items).
+	// Reclaimed 是移动的总字节数（对成功移动的条目求和）。
 	Reclaimed int64 `json:"reclaimed"`
-	// MovedCount / FailedCount report how many entries moved vs errored.
+	// MovedCount / FailedCount 报告移动成功与出错的条目数。
 	MovedCount  int `json:"moved"`
 	FailedCount int `json:"failed"`
-	// Items map original path -> trash destination (for undo).
+	// Items 将原始路径映射到回收站目标位置（用于 undo）。
 	Items []CleanupItem `json:"items"`
-	// ReversibleUntil is when the trash retention expires (best-effort; the
-	// OS may purge earlier).
+	// ReversibleUntil 是回收站保留期限的到期时间（尽力而为；
+	// OS 可能更早清除）。
 	ReversibleUntil time.Time `json:"reversible_until"`
 }
 
-// CleanupItem is one moved path within a CleanupRecord.
+// CleanupItem 是 CleanupRecord 中一条被移动的路径。
 type CleanupItem struct {
 	Original string `json:"original"`
 	Trashed  string `json:"trashed"`

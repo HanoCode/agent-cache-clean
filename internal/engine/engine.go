@@ -1,21 +1,17 @@
-// Package engine is the shared orchestration layer for both the CLI and the
-// GUI (M2). It owns the scan → authorize pipeline so that the GUI's Clean is
-// structurally the SAME policy-gated path as the CLI's `clean --yes` — there
-// is one implementation, not two that can drift.
+// Package engine 是 CLI 与 GUI（M2）共用的编排层。它负责 scan → authorize
+// 流水线，使 GUI 的 Clean 在结构上与 CLI 的 `clean --yes` 走完全相同的安全策略
+// 门控路径——只有一份实现，不会产生分叉。
 //
-// Why this package exists: AGENTS.md requires that every destructive action
-// routes through internal/policy → internal/clean, and that the GUI never
-// decides permissions for itself. By lifting the pipeline here (below the
-// cli/gui edge layers) both frontends are forced through one gate. The GUI
-// cannot weaken it without editing this package, which is reviewed as safety
-// code.
+// 这个包存在的原因：AGENTS.md 要求每个破坏性操作都必须经过
+// internal/policy → internal/clean，并且 GUI 绝不自行决定权限。把流水线提到
+// 这里（位于 cli/gui 边缘层之下），两个前端都被强制经过同一个门。GUI 若想
+// 绕过它，必须修改本包，而本包作为安全代码接受评审。
 //
-// Layering (AGENTS.md): domain → paths/safety → registry → scan → plan/policy
-// → clean → cli/gui. engine sits at the plan/policy band and is imported by
-// cli and gui; it never imports them.
+// 分层（AGENTS.md）：domain → paths/safety → registry → scan → plan/policy
+// → clean → cli/gui。engine 位于 plan/policy 层级，被 cli 和 gui 导入，
+// 绝不导入它们。
 //
-// This package is SAFETY CODE. A change here can cause data loss on other
-// people's machines. Refuse when in doubt.
+// 本包是安全代码。此处改动可能导致他人机器上的数据丢失。存疑时，拒绝。
 package engine
 
 import (
@@ -33,26 +29,24 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 )
 
-// SafetyGuard builds the safety oracle from the run's environment. It carries
-// no user exclusion rules yet (M2 will add a settings-driven list); it still
-// enforces protected names/extensions, OS protected trees, and the recency
-// guard, which is what stops the destructive half from touching credentials.
+// SafetyGuard 依据本次运行的环境构建安全判定器。它目前还不携带用户的排除
+// 规则（M2 会加入由设置驱动的列表）；但它仍然强制执行受保护名称/扩展名、
+// 操作系统受保护目录树，以及"近期文件"保护，后者正是阻止破坏性操作触及
+// 凭据的关键。
 func SafetyGuard(env paths.Env) *safety.Guard {
 	return safety.NewGuard(env, time.Now(), nil)
 }
 
-// ScanAndAuthorize is the shared pipeline for plan and clean: scan read-only,
-// then authorize the candidates through the policy layer. It is the single
-// path both the CLI and the GUI use to reach the policy gate.
+// ScanAndAuthorize 是 plan 与 clean 共用的流水线：先以只读方式扫描，再通过
+// 安全策略层对候选进行授权。CLI 与 GUI 都经由这唯一一条路径抵达安全策略门控。
 //
-// runningAgents is obtained from proc.Procs so policy can lock non-RunSafe
-// targets of any currently-running agent. When proc enumeration fails we
-// treat the result as "unknown" and refuse rather than risk a race (see
-// AGENTS.md prime directive).
+// runningAgents 由 proc.Procs 获得，以便安全策略能锁定任何正在运行的 agent 的
+// 非 RunSafe 目标。当进程枚举失败时，我们把结果视为"未知"并拒绝，而不是冒
+// 竞态风险（见 AGENTS.md 的最高准则）。
 //
-// confirmToken proves the confirmation gate passed. The GUI mints it only
-// after the user explicitly confirmed; the CLI mints it only with --yes.
-// Without it CapTrashMove is not granted and policy refuses every deletion.
+// confirmToken 证明确认门已通过。GUI 仅在用户显式确认后才会铸造它；CLI 仅在
+// 带 --yes 时才铸造它。缺少该令牌时不会授予 CapTrashMove，安全策略会拒绝
+// 所有删除操作。
 func ScanAndAuthorize(
 	ctx context.Context,
 	env paths.Env,
@@ -72,16 +66,16 @@ func ScanAndAuthorize(
 		return nil, nil, err
 	}
 
-	// Enumerate running processes. On failure treat every agent as "unknown"
-	// (conservative: policy will block non-RunSafe targets). Never skip the
-	// check because "unknown is never safe" (AGENTS.md).
+	// 枚举正在运行的进程。一旦失败，将所有 agent 视为"未知"
+	// （保守做法：安全策略会阻止非 RunSafe 目标）。绝不能跳过此检查，
+	// 因为"未知绝不等于安全"（AGENTS.md）。
 	runningAgents := QueryRunningAgents(ctx, reg)
 
 	granted := map[policy.Capability]bool{
 		policy.CapReadHome:    true,
 		policy.CapProcessList: true,
-		// CapTrashMove is granted only for a confirmed run; the trash backend
-		// availability is checked separately by the executor.
+		// 仅在已确认的运行中授予 CapTrashMove；回收站后端的可用性
+		// 由执行器单独检查。
 		policy.CapTrashMove: confirmToken != "",
 	}
 	if mode == policy.ModeHardDelete && confirmToken != "" {
@@ -102,12 +96,11 @@ func ScanAndAuthorize(
 	return res.Candidates, auth, nil
 }
 
-// QueryRunningAgents calls proc.New().Running for every registered agent's
-// prefixes and returns the set of agent IDs that have a live process.
+// QueryRunningAgents 对每个已注册 agent 的前缀调用 proc.New().Running，并返回
+// 拥有存活进程的 agent ID 集合。
 //
-// On error, it treats the agent as running (so policy blocks its non-RunSafe
-// data). This is the safe conservative choice: "unknown is never safe". A
-// detection failure must never become a deletion.
+// 出错时，它将该 agent 视为正在运行（从而让安全策略阻止其非 RunSafe 数据）。
+// 这是安全的保守选择："未知绝不等于安全"。检测失败绝不能演变为一次删除。
 func QueryRunningAgents(ctx context.Context, reg *registry.Registry) map[string]bool {
 	out := map[string]bool{}
 	p := proc.New()
@@ -117,9 +110,9 @@ func QueryRunningAgents(ctx context.Context, reg *registry.Registry) map[string]
 		}
 		results, err := p.Running(ctx, a.RunningProcessPrefixes)
 		if err != nil {
-			// Enumeration failed: treat as running (block non-RunSafe) rather
-			// than risk a scan/delete race. The absence of a positive signal
-			// means "not safe", not "not running".
+			// 枚举失败：将该 agent 视为正在运行（阻止非 RunSafe），
+			// 而不是冒扫描/删除竞态的风险。缺少正向信号意味着"不安全"，
+			// 而非"未运行"。
 			out[a.ID] = true
 			continue
 		}
@@ -133,20 +126,18 @@ func QueryRunningAgents(ctx context.Context, reg *registry.Registry) map[string]
 	return out
 }
 
-// This section defines the JSON contract the GUI binds over. It mirrors
-// web/src/types.ts, which is the SINGLE contract between the Go engine and the
-// React frontend (see that file's header). The CLI's `scan` output and the
-// GUI's App.Scan both serialize through ToScanJSON so there is exactly one
-// mapping that can drift.
+// 本节定义 GUI 所绑定的 JSON 契约。它对应 web/src/types.ts，后者是 Go 引擎与
+// React 前端之间的唯一契约（见该文件的头部）。CLI 的 `scan` 输出与 GUI 的
+// App.Scan 都通过 ToScanJSON 序列化，从而保证只有一份可能产生分叉的映射。
 
-// TargetKeyJSON mirrors types.ts TargetKey.
+// TargetKeyJSON 对应 types.ts 的 TargetKey。
 type TargetKeyJSON struct {
 	AgentID     string `json:"agentId"`
 	ComponentID string `json:"componentId"`
 	TargetID    string `json:"targetId"`
 }
 
-// CandidateJSON mirrors types.ts Candidate.
+// CandidateJSON 对应 types.ts 的 Candidate。
 type CandidateJSON struct {
 	Key          TargetKeyJSON `json:"key"`
 	AgentName    string        `json:"agentName"`
@@ -168,7 +159,7 @@ type CandidateJSON struct {
 	RunSafe      bool          `json:"runSafe"`
 }
 
-// TotalsJSON mirrors types.ts Totals.
+// TotalsJSON 对应 types.ts 的 Totals。
 type TotalsJSON struct {
 	Candidates   int   `json:"candidates"`
 	TotalSize    int64 `json:"totalSize"`
@@ -178,8 +169,8 @@ type TotalsJSON struct {
 	ReadErrors   int   `json:"readErrors"`
 }
 
-// ScanJSON is the full envelope the frontend reads. It mirrors types.ts
-// ScanResult, plus a `note` and `generatedAt` the CLI also emits.
+// ScanJSON 是前端读取的完整信封。它对应 types.ts 的 ScanResult，外加 CLI 同样
+// 会输出的 `note` 和 `generatedAt`。
 type ScanJSON struct {
 	GeneratedAt string          `json:"generatedAt"`
 	Note        string          `json:"note"`
@@ -188,7 +179,7 @@ type ScanJSON struct {
 	Errors      []string        `json:"errors"`
 }
 
-// ToCandidateJSON maps a domain.Candidate onto the frontend contract.
+// ToCandidateJSON 将一个 domain.Candidate 映射到前端契约上。
 func ToCandidateJSON(c domain.Candidate) CandidateJSON {
 	mt := ""
 	if !c.ModTime.IsZero() {
@@ -220,7 +211,7 @@ func ToCandidateJSON(c domain.Candidate) CandidateJSON {
 	}
 }
 
-// ageBucketName maps a domain.AgeBucket onto its frontend string.
+// ageBucketName 将一个 domain.AgeBucket 映射到它在前端使用的字符串。
 func ageBucketName(b domain.AgeBucket) string {
 	switch b {
 	case domain.AgeToday:
@@ -236,8 +227,8 @@ func ageBucketName(b domain.AgeBucket) string {
 	}
 }
 
-// ToScanJSON converts a scan Result into the frontend envelope, rolling up the
-// totals the UI header and the Organism both read.
+// ToScanJSON 将一个扫描 Result 转换为前端信封，并汇总 UI 头部与 Organism 共同
+// 读取的总量。
 func ToScanJSON(res *scan.Result, generatedAt time.Time) ScanJSON {
 	cands := make([]CandidateJSON, 0, len(res.Candidates))
 	var totalSize, safeSize, guardedSize int64
@@ -272,11 +263,10 @@ func ToScanJSON(res *scan.Result, generatedAt time.Time) ScanJSON {
 	}
 }
 
-// SplitCSV splits a comma- or whitespace-separated agent-id list, dropping
-// empty entries. It preserves the CLI's original semantics (both ',' and space
-// delimit) so agent ids — which never contain spaces — are unaffected. An
-// empty input yields nil (meaning "all agents"), which is what both frontends
-// pass for the default.
+// SplitCSV 拆分一个以逗号或空白分隔的 agent-id 列表，并丢弃空项。它保留了 CLI
+// 的原始语义（',' 和空格都可作为分隔符），因此 agent id——它们从不包含空格——
+// 不受影响。空输入返回 nil（表示"所有 agent"），两个前端在默认情况下传入的都是
+// 这种空输入。
 func SplitCSV(s string) []string {
 	fields := strings.FieldsFunc(s, func(r rune) bool {
 		return r == ',' || r == ' ' || r == '\t'

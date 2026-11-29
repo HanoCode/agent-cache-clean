@@ -134,12 +134,12 @@ spec: { components: [] }
 
 func TestTightenMerge_CannotWeakenRisk(t *testing.T) {
 	base := testAgent("x", "safe")
-	overlay := testAgent("x", "sensitive") // overlay wants to raise
+	overlay := testAgent("x", "sensitive") // overlay 想提升
 	out := tightenMerge(base, overlay)
 	if out.Components[0].Targets[0].Risk != "sensitive" {
 		t.Fatalf("overlay should raise safe->sensitive, got %s", out.Components[0].Targets[0].Risk)
 	}
-	// Now the reverse: base sensitive, overlay tries safe — must NOT weaken.
+	// 现在反过来：base sensitive，overlay 尝试 safe —— 绝不能削弱。
 	base2 := testAgent("y", "sensitive")
 	overlay2 := testAgent("y", "safe")
 	out2 := tightenMerge(base2, overlay2)

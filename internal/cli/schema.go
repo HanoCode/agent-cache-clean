@@ -1,11 +1,9 @@
 package cli
 
-// cmdSchema emits the machine-readable command surface. An AI agent (or a
-// human) can consume this single document to learn every command, its
-// parameters, and the exit-code discipline — without reading source.
+// cmdSchema 输出机器可读的命令表面。AI agent（或人）可以只消费这一份文档，
+// 就了解每个命令、它的参数以及退出码纪律 —— 而无需阅读源码。
 //
-// This is the cx-clear `schema` pattern: make the CLI self-describing so it
-// can be driven programmatically and safely.
+// 这是 cx-clear 的 `schema` 模式：让 CLI 自我描述，从而能被程序化、安全地驱动。
 func cmdSchema() int {
 	return emit(schemaDoc())
 }

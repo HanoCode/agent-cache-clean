@@ -1,11 +1,11 @@
-// Package cli is the headless entrypoint. The same engine backs the GUI and
-// the CLI, but the CLI is AI-first (the cx-clear pattern):
+// Package cli 是无头（headless）入口。GUI 与 CLI 背后是同一个引擎，但 CLI 是
+// AI-first 的（cx-clear 模式）：
 //
-//   - stdout carries exactly one machine-readable JSON document
-//   - human-readable diagnostics go to stderr
-//   - the default is read-only; deletion requires an explicit --yes
-//   - every invocation is independent (no reliance on prior scan state)
-//   - `schema` emits the full machine-consumable command surface
+//   - stdout 只输出一份机器可读的 JSON 文档
+//   - 人类可读的诊断信息输出到 stderr
+//   - 默认只读；删除需要显式的 --yes
+//   - 每次调用都是独立的（不依赖先前的扫描状态）
+//   - `schema` 输出完整的、可供机器消费的命令面
 package cli
 
 import (
@@ -23,11 +23,10 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 )
 
-// Version is set by the build.
+// Version 由构建时设定。
 var Version = "dev"
 
-// Main dispatches a CLI invocation. It is separated from main() so it can be
-// driven from tests.
+// Main 分发一次 CLI 调用。它与 main() 分离，以便能被测试驱动。
 func Main(args []string) int {
 	if len(args) == 0 {
 		return usage()
@@ -179,13 +178,13 @@ func cmdScan(args []string) int {
 		return 4
 	}
 
-	// Serialize through the shared engine mapper so the CLI JSON and the GUI's
-	// App.Scan binding are the same contract (web/src/types.ts).
+	// 通过共享的引擎 mapper 进行序列化，使 CLI 的 JSON 与 GUI 的 App.Scan
+	// 绑定遵循同一份契约（web/src/types.ts）。
 	doc := engine.ToScanJSON(res, time.Now())
 	return emit(doc)
 }
 
-// emit writes exactly one JSON document to stdout.
+// emit 向 stdout 写出恰好一份 JSON 文档。
 func emit(v any) int {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)

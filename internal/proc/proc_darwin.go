@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-// DarwinProcs enumerates processes via `ps`. It needs no elevation and no
-// cgo. Command lines are lowercased and slash-normalized so matching mirrors
-// cleanzo's normalization (/tool , Tool.app/, tool.exe).
+// DarwinProcs 通过 `ps` 枚举进程。它不需要提权，也不需要 cgo。命令行会被转为
+// 小写并做斜杠规范化，使匹配对应 cleanzo 的规范化
+// （/tool 、Tool.app/、tool.exe）。
 type DarwinProcs struct{}
 
 func New() Procs { return DarwinProcs{} }

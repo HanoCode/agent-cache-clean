@@ -1,0 +1,12 @@
+apiVersion: sensesearch-plugin/v1
+kind: declarative
+id: demo-agent
+name: Demo Agent
+version: 0.1.0
+summary: "Adds a fictional 'DemoAgent' cache topology. Installable demo for the plugin lifecycle."
+author: SenseScrub
+license: MIT
+# A declarative plugin points at one or more agents/ files written in the
+# existing sensesearch/v1 schema (see plugins.md and docs/PLUGINS.md P0).
+agents:
+  - agents/demoagent.yaml

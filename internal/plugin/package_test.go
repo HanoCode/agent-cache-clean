@@ -9,7 +9,7 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// A good minimal declarative package we can copy and mutate for each refusal.
+// 一个良好的最小声明式包，可复制并针对每次拒绝做出改动。
 func writeDeclarativePackage(t *testing.T, dir, id string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "agents"), 0o755); err != nil {
@@ -49,9 +49,8 @@ spec:
 	}
 }
 
-// TestPackageValidation_Ok is the control: a well-formed package validates. The
-// package dir must be NAMED after its id (LoadPackage enforces that), so create
-// a goodpkg/ subdir rather than using t.TempDir() directly.
+// TestPackageValidation_Ok 是对照组：一个格式良好的包可以通过验证。包目录必须以它的
+// id 命名（LoadPackage 强制如此），因此创建一个 goodpkg/ 子目录，而不是直接用 t.TempDir()。
 func TestPackageValidation_Ok(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "goodpkg")
 	writeDeclarativePackage(t, dir, "goodpkg")
@@ -60,8 +59,8 @@ func TestPackageValidation_Ok(t *testing.T) {
 	}
 }
 
-// TestPackageValidation_Refusals covers one refusal per broken-package case.
-// Each must be REJECTED, and each failure message must say why.
+// TestPackageValidation_Refusals 为每种坏包情况覆盖一次拒绝。
+// 每个都必须被 REJECTED，且每条失败消息都必须说明原因。
 func TestPackageValidation_Refusals(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -147,7 +146,7 @@ func TestPackageValidation_Refusals(t *testing.T) {
 	}
 }
 
-// TestPackageValidation_NativeRefusals covers native-specific package rules.
+// TestPackageValidation_NativeRefusals 覆盖原生特定的包规则。
 func TestPackageValidation_NativeRefusals(t *testing.T) {
 	t.Run("native with no capabilities", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "nat")
@@ -201,7 +200,7 @@ entry:
 	})
 }
 
-// TestNativeEntry_PlatformSelection checks the per-platform entry resolution.
+// TestNativeEntry_PlatformSelection 检查按平台的入口解析。
 func TestNativeEntry_PlatformSelection(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nat")
 	os.MkdirAll(filepath.Join(dir, "bin", "linux_amd64"), 0o755)
@@ -220,8 +219,8 @@ entry:
 	if err != nil {
 		t.Fatal(err)
 	}
-	// No darwin_arm64 entry: the running host platform may not match, so pick
-	// explicitly for the entry we did declare.
+	// 没有 darwin_arm64 入口：运行中的 host 平台可能不匹配，因此对我们确实声明的那个入口
+	// 显式地选择。
 	if _, _, err := pkg.NativeEntry("linux", "amd64"); err != nil {
 		t.Fatalf("expected linux_amd64 entry, got %v", err)
 	}
@@ -230,17 +229,16 @@ entry:
 	}
 }
 
-// TestUninstallOnlyTouchesPluginDir is the load-bearing uninstall safety test:
-// a corrupted store entry whose InstallPath points OUTSIDE the plugin dir must
-// be REFUSED, never deleted. This is what keeps the uninstaller from ever being
-// aimed at real user data.
+// TestUninstallOnlyTouchesPluginDir 是承重的卸载安全测试：一条 InstallPath 指向插件
+// 目录之外的损坏存储条目必须被 REFUSED，绝不被删除。这正是使卸载器绝不被指向
+// 真实用户数据的关键。
 func TestUninstallOnlyTouchesPluginDir(t *testing.T) {
 	env := pkgTestEnv(t, t.TempDir())
 	st, err := LoadStore(env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Record an entry claiming to live outside the plugin dir.
+	// 记录一条声称位于插件目录之外的条目。
 	outside := filepath.Join(t.TempDir(), "victim")
 	if err := os.MkdirAll(outside, 0o755); err != nil {
 		t.Fatal(err)
@@ -257,14 +255,14 @@ func TestUninstallOnlyTouchesPluginDir(t *testing.T) {
 	if !strings.Contains(err.Error(), "not under") {
 		t.Fatalf("refusal should explain the path is not under the plugin dir, got: %v", err)
 	}
-	// The victim must still exist.
+	// 受害者必须仍然存在。
 	if _, err := os.Stat(victimFile); err != nil {
 		t.Fatalf("uninstall deleted a path outside the plugin dir: %v", err)
 	}
 }
 
-// TestUninstallRemovesOwnDir is the control: uninstalling a legitimately
-// installed plugin removes its own directory and its store entry.
+// TestUninstallRemovesOwnDir 是对照组：卸载一个合法安装的插件会删除它自己的目录
+// 和它的存储条目。
 func TestUninstallRemovesOwnDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "okpkg")
 	writeDeclarativePackage(t, dir, "okpkg")
@@ -288,9 +286,8 @@ func TestUninstallRemovesOwnDir(t *testing.T) {
 	}
 }
 
-// TestStoreCorruptRecordIsError verifies a torn/corrupt installed.json is an
-// error, never silently treated as "nothing installed" (which would drop
-// tighten-only overlays).
+// TestStoreCorruptRecordIsError 验证一条撕裂/损坏的 installed.json 是一个错误，
+// 绝不会静默当作"没有安装任何东西"（那会丢掉 tighten-only 叠加层）。
 func TestStoreCorruptRecordIsError(t *testing.T) {
 	env := pkgTestEnv(t, t.TempDir())
 	os.MkdirAll(filepath.Dir(StorePath(env)), 0o755)
@@ -300,10 +297,9 @@ func TestStoreCorruptRecordIsError(t *testing.T) {
 	}
 }
 
-// pkgTestEnv returns a real paths.Env anchored at a temp HOME, so PluginDir and
-// the whole store/plugin tree resolve inside the fixture (FAKE_ROOT-style
-// redirection) and never touch the real machine. Named differently from the
-// package's existing testEnv() so both can coexist.
+// pkgTestEnv 返回锚定在临时 HOME 的真实 paths.Env，使 PluginDir 和整棵 store/plugin 树
+// 都在 fixture 内解析（FAKE_ROOT 风格的重定向）并绝不触碰真实机器。
+// 它与包中已有的 testEnv() 命名不同，使两者可以共存。
 func pkgTestEnv(t *testing.T, home string) paths.Env {
 	t.Helper()
 	return paths.Env{
@@ -313,7 +309,7 @@ func pkgTestEnv(t *testing.T, home string) paths.Env {
 	}
 }
 
-// fakeEnvWithPluginDir is pkgTestEnv with a plugin dir already created.
+// fakeEnvWithPluginDir 是已经创建了插件目录的 pkgTestEnv。
 func fakeEnvWithPluginDir(t *testing.T) paths.Env {
 	t.Helper()
 	env := pkgTestEnv(t, t.TempDir())
@@ -323,7 +319,7 @@ func fakeEnvWithPluginDir(t *testing.T) paths.Env {
 	return env
 }
 
-// mustStore loads a store rooted at a fresh temp HOME.
+// mustStore 加载以新的临时 HOME 为根的存储。
 func mustStore(t *testing.T, _ string) *Store {
 	t.Helper()
 	st, err := LoadStore(pkgTestEnv(t, t.TempDir()))
@@ -333,7 +329,7 @@ func mustStore(t *testing.T, _ string) *Store {
 	return st
 }
 
-// rewrite replaces old with new in a file (helper for the refusal table).
+// rewrite 在文件中用 new 替换 old（拒绝表的辅助函数）。
 func rewrite(t *testing.T, path, old, new string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -348,7 +344,7 @@ func rewrite(t *testing.T, path, old, new string) {
 	}
 }
 
-// writeFile writes b to path with mode, creating parent dirs.
+// writeFile 以 mode 把 b 写入 path，并创建父目录。
 func writeFile(t *testing.T, path, b string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

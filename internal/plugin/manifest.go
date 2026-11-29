@@ -1,14 +1,12 @@
-// Package plugin provides the extension mechanism for SenseScrub.
+// Package plugin 为 SenseScrub 提供扩展机制。
 //
-// Two layers (see docs/PLUGINS.md):
-//   - P0 declarative: agents.d/*.yaml files compiled into static plugins
-//   - P1 runtime: a Registry that aggregates plugins, validates them, and
-//     exposes the merged agent definitions to scan/cli/gui
+// 两层（见 docs/PLUGINS.md）：
+//   - P0 声明式：agents.d/*.yaml 文件编译为 static plugin
+//   - P1 运行时：一个 Registry，它聚合插件、验证它们，并向 scan/cli/gui 暴露合并后的 agent 定义
 //
-// Safety invariant: plugins can only ADD or TIGHTEN. They cannot downgrade
-// a protected/sensitive path to safe, cannot bypass policy/safety, and
-// cannot register disk-mutating hooks. All plugin output flows through the
-// same safety gates as built-in definitions.
+// 安全不变性：插件只能 ADD 或 TIGHTEN。它们不能把 protected/sensitive 路径降级为 safe、
+// 不能绕过 policy/safety，也不能注册修改磁盘的 hook。
+// 所有插件输出都流经与内建定义相同的安全门。
 package plugin
 
 import (
@@ -16,7 +14,7 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// Manifest describes a loaded plugin.
+// Manifest 描述一个已加载的插件。
 type Manifest struct {
 	ID      string `json:"id" yaml:"id"`
 	Name    string `json:"name" yaml:"name"`
@@ -25,17 +23,16 @@ type Manifest struct {
 	Path    string `json:"path,omitempty" yaml:"path,omitempty"`
 }
 
-// Plugin is a unit of extension. Declarative agents.d files become
-// staticPlugins; native plugins (M3b) implement this directly.
+// Plugin 是一个扩展单元。声明式 agents.d 文件成为 staticPlugins；
+// 原生插件 (M3b) 直接实现本接口。
 type Plugin interface {
 	Manifest() Manifest
-	// Agents returns the agent definitions this plugin provides. The env is
-	// passed so a plugin can resolve paths, but a declarative plugin must
-	// not perform I/O beyond what's needed to define paths.
+	// Agents 返回该插件提供的 agent 定义。env 被传入使插件可以解析路径，
+	// 但声明式插件不得执行超出定义路径所需的 I/O。
 	Agents(env paths.Env) []domain.Agent
 }
 
-// Status reports the load state of a plugin.
+// Status 报告插件的加载状态。
 type Status struct {
 	Manifest Manifest `json:"manifest"`
 	State    string   `json:"state"` // "ok" | "failed" | "shadowed"

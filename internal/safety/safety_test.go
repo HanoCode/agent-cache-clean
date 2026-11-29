@@ -16,16 +16,16 @@ func testEnv(osName string) paths.Env {
 	}
 }
 
-// ---- symlink jail ---------------------------------------------------------
+// ---- symlink jail（symlink 越狱） -------------------------------------------
 
-// fakeFS lets us script which paths are links without touching the disk.
+// fakeFS 让我们无需触碰磁盘就能编排哪些路径是链接。
 type fakeFS map[string]bool
 
 func (f fakeFS) isLink(p string) (bool, error) { return f[p], nil }
 
 func TestSymlinkJail_IntermediateLinkBreaks(t *testing.T) {
 	root := filepath.FromSlash("/root/cache")
-	// /root/cache/link is a symlink; candidate is under it.
+	// /root/cache/link 是一个 symlink；candidate 位于其下。
 	cand := filepath.FromSlash("/root/cache/link/session/old")
 	fs := fakeFS{filepath.FromSlash("/root/cache/link"): true}
 
@@ -40,8 +40,8 @@ func TestSymlinkJail_IntermediateLinkBreaks(t *testing.T) {
 
 func TestSymlinkJail_FinalEntryLinkIsAllowed(t *testing.T) {
 	root := filepath.FromSlash("/root/cache")
-	// Only the final entry is a link — deleting a link removes the link
-	// itself, which is safe. The jail must NOT trip.
+	// 只有最后一级条目是链接——删除一个链接移除的是链接本身，
+	// 这是安全的。jail 一定不能触发。
 	cand := filepath.FromSlash("/root/cache/link")
 	fs := fakeFS{filepath.FromSlash("/root/cache/link"): true}
 
@@ -70,7 +70,7 @@ func TestSymlinkJail_CandidateOutsideRoot(t *testing.T) {
 func TestSymlinkJail_CleanChain(t *testing.T) {
 	root := filepath.FromSlash("/root/cache")
 	cand := filepath.FromSlash("/root/cache/a/b/c")
-	fs := fakeFS{} // no links anywhere
+	fs := fakeFS{} // 整条链上都没有链接
 
 	broken, err := IsSymlinkJailBroken(root, cand, fs.isLink)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestSymlinkJail_CleanChain(t *testing.T) {
 	}
 }
 
-// ---- Judge ----------------------------------------------------------------
+// ---- Judge（判定守卫） ------------------------------------------------------
 
 func TestJudge_DeniesProtectedCredentials(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
@@ -93,9 +93,9 @@ func TestJudge_DeniesProtectedCredentials(t *testing.T) {
 
 func TestJudge_DeniesProtectedConfigAnyCase(t *testing.T) {
 	g := NewGuard(testEnv("windows"), time.Now(), nil)
-	// Base-name matching lowercases, so mixed case is caught. We use
-	// forward slashes here because the case-folding and basename logic are
-	// separator-agnostic; on a real Windows host filepath uses "\" natively.
+	// 基名匹配会转小写，因此混合大小写也能被捕获。这里我们使用
+	// 正斜杠，因为大小写折叠与基名逻辑与分隔符无关；
+	// 在真实的 Windows 主机上 filepath 原生使用 "\"。
 	v, _ := g.Judge("/home/u/.codex/AUTH.JSON", oldTime(), 10)
 	if v != VerdictDenied {
 		t.Fatalf("expected VerdictDenied for AUTH.JSON, got %v", v)
@@ -158,24 +158,24 @@ func TestJudge_DeniesMacCloudStorage(t *testing.T) {
 
 func TestJudge_AllowsWindowsDocumentsIsDenyButCacheIsOK(t *testing.T) {
 	g := NewGuard(testEnv("windows"), time.Now(), nil)
-	// Documents is a protected tree (forward slashes: the tree-membership
-	// logic is separator-agnostic).
+	// Documents 是受保护的目录树（使用正斜杠：目录树成员判断
+	// 逻辑与分隔符无关）。
 	if v, _ := g.Judge("/home/u/Documents/a.txt", oldTime(), 1); v != VerdictDenied {
 		t.Fatalf("expected Documents denied, got %v", v)
 	}
-	// A normal cache under AppData is fine.
+	// AppData 下的普通缓存是允许的。
 	if v, _ := g.Judge("/home/u/AppData/Local/somecache/x.tmp", oldTime(), 1); v != VerdictOK {
 		t.Fatalf("expected AppData cache OK, got %v", v)
 	}
 }
 
-// ---- safety前置加固：darwin 新增 OS 保护树 --------------------------------
+// ---- safety 前置加固：darwin 新增 OS 保护树 --------------------------------
 
 func TestJudge_DeniesMacDocuments(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
-	// ~/Documents/ComfyUI/models is exactly where generative-image desktop
-	// apps anchor their model dirs. Must be denied on macOS the same way
-	// Windows already denies it.
+	// ~/Documents/ComfyUI/models 正是生成式图像桌面应用
+	// 存放模型目录的位置。在 macOS 上必须像 Windows 已经做的那样
+	// 予以拒绝。
 	p := filepath.FromSlash("/home/u/Documents/ComfyUI/models/anyfile")
 	if v, _ := g.Judge(p, oldTime(), 1); v != VerdictDenied {
 		t.Fatalf("expected ~/Documents denied on darwin, got %v", v)
@@ -192,8 +192,8 @@ func TestJudge_DeniesMacPicturesAndMovies(t *testing.T) {
 	}
 }
 
-// "Library/Mobile Documents" (iCloud) must still be denied — confirm our new
-// "Documents" guard did not accidentally shadow or alias it.
+// "Library/Mobile Documents"（iCloud）仍必须被拒绝——确认我们新增的
+// "Documents" 守卫没有意外地遮蔽或别名化它。
 func TestJudge_DeniesMacMobileDocumentsStill(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
 	p := filepath.FromSlash("/home/u/Library/Mobile Documents/something")
@@ -215,25 +215,25 @@ func TestJudge_DeniesMacSandboxContainers(t *testing.T) {
 	}
 }
 
-// darwin cache that IS allowed (negative control for the OS-tree guards
-// above): a plain cache file under ~/Library/Caches is fine — that tree is
-// NOT protected. (.gguf itself is separately denied by the extension guard,
-// which is the documented "shared model cache" limitation, see
-// SCOPE_EXPANSION.md §4 — not an OS-tree concern.)
+// darwin 缓存中确实被允许的情况（针对上面 OS 目录树守卫的阴性对照）：
+// ~/Library/Caches 下的普通缓存文件是允许的——该目录树
+// 不受保护。（.gguf 本身由扩展名守卫单独拒绝，
+// 这是文档中记录的"共享模型缓存"局限，见
+// SCOPE_EXPANSION.md §4——不属于 OS 目录树问题。）
 func TestJudge_MacCacheStillAllowed(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
 	if v, _ := g.Judge("/home/u/Library/Caches/llama.cpp/cache.bin", oldTime(), 1); v != VerdictOK {
 		t.Fatalf("expected Library/Caches plain file allowed, got %v", v)
 	}
-	// Confirm the .gguf inside that same tree is denied — but by the
-	// extension guard (model weights), which is a different, intentional
-	// guard. This documents the shared-cache cleanup gap explicitly.
+	// 确认同一目录树内的 .gguf 被拒绝——但拒绝它的是
+	// 扩展名守卫（模型权重），这是一个不同的、有意设计的
+	// 守卫。这里明确记录了共享缓存清理的缺口。
 	if v, _ := g.Judge("/home/u/Library/Caches/llama.cpp/x.gguf", oldTime(), 1); v != VerdictDenied {
 		t.Fatalf("expected .gguf denied by extension guard, got %v", v)
 	}
 }
 
-// ---- safety前置加固：ProtectedNames 新增生图配置文件 --------------------
+// ---- safety 前置加固：ProtectedNames 新增生图配置文件 --------------------
 
 func TestJudge_DeniesGenImageConfigFiles(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
@@ -250,11 +250,11 @@ func TestJudge_DeniesGenImageConfigFiles(t *testing.T) {
 	}
 }
 
-// Negative: similar-but-unrelated filenames must NOT be swept in.
+// 反例：相似但无关的文件名一定不能被一并扫入。
 func TestJudge_AllowsNonProtectedGenImageFilenames(t *testing.T) {
 	g := NewGuard(testEnv("darwin"), time.Now(), nil)
-	// config.json is already protected; but "my_config.txt" or
-	// "extra_models.yaml" (different name) must NOT be.
+	// config.json 已经受保护；但 "my_config.txt" 或
+	// "extra_models.yaml"（名字不同）一定不能受保护。
 	for _, name := range []string{"my_config.txt", "extra_models.yaml", "readme.txt"} {
 		p := filepath.FromSlash("/home/u/ComfyUI/" + name)
 		if v, _ := g.Judge(p, oldTime(), 1); v == VerdictDenied {

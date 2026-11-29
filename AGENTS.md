@@ -34,7 +34,7 @@ conflicts with convenience, the rule wins.
 
 ## Code conventions
 
-- **Go 1.22.** Standard library first. Dependencies need a stated reason.
+- **Go 1.26.** Standard library first. Dependencies need a stated reason.
 - **Package layout is layered** (`internal/`): `domain` → `paths`/`safety` →
   `registry` → `scan` → `plan`/`policy` → `clean` → `cli`/`gui`. A package may
   only import a *lower* layer. Never import upward or sideways.

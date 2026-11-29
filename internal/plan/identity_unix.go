@@ -10,13 +10,12 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 )
 
-// platformIdentity captures a stable file identity on Unix: device + inode,
-// plus size and both timestamps. It uses Lstat so a symlink's own identity is
-// captured, never its target's — matching the scanner's no-follow invariant.
+// platformIdentity 在 Unix 上捕获稳定文件身份：device + inode、大小和两个时间戳。
+// 它用 Lstat，因此符号链接自身的身份被捕获，绝不会捕获 target 的 —— 对应 scanner 的
+// 不跟随不变性。
 //
-// Deleting by (dev, inode) is the strongest TOCTOU check: if a file was
-// replaced between plan and clean, the inode differs and the executor aborts
-// that path rather than deleting the wrong bytes.
+// 按 (dev, inode) 删除是最强的 TOCTOU 检查：如果文件在 plan 与 clean 之间被替换，
+// inode 就会不同，executor 会中止该路径，而不是删错字节。
 func platformIdentity(path string) domain.FileIdentity {
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -24,7 +23,7 @@ func platformIdentity(path string) domain.FileIdentity {
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		// Platform without Stat_t (should not happen on Unix); fall back.
+		// Platform 在 Unix 上没有 Stat_t（本不该发生）；回退。
 		return domain.FileIdentity{
 			Size:    fi.Size(),
 			ModTime: fi.ModTime(),

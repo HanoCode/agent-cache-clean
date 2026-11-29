@@ -29,7 +29,7 @@ five-tier safety model. The GUI and deletion land in later milestones (see
 
 ## Quick start
 
-Requires Go 1.22+.
+Requires Go 1.26+.
 
 ```bash
 # Build the CLI

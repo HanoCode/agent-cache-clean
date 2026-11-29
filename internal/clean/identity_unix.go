@@ -11,9 +11,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 )
 
-// platformIdentityFromInfo extracts a FileIdentity from an already-stat'd
-// FileInfo (Lstat, so symlinks are not followed). Used by the executor's
-// verification step without a second syscall.
+// platformIdentityFromInfo 从一个已经 stat 过的 FileInfo 提取 FileIdentity
+// （用 Lstat，因此不跟随 symlink）。供 executor 的验证步骤使用，无需第二次 syscall。
 func platformIdentityFromInfo(fi os.FileInfo) domain.FileIdentity {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
@@ -29,7 +28,7 @@ func platformIdentityFromInfo(fi os.FileInfo) domain.FileIdentity {
 	}
 }
 
-// newID mints a sortable, collision-resistant record id.
+// newID 生成一个可排序、抗碰撞的记录 id。
 func newID(t time.Time) string {
 	return t.UTC().Format("20060102T150405.000000000Z")
 }

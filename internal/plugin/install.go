@@ -20,39 +20,36 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// The installer: it moves a plugin PACKAGE from a spec (a local directory, an
-// https tarball, or a market listing) into PluginDir(env), records it in the
-// store, and — on uninstall — removes it again.
+// 安装器：它把一个插件 PACKAGE 从某个 spec（本地目录、https tarball 或市场
+// 条目）移动到 PluginDir(env)，记录到 store 中，并在卸载时再将其删除。
 //
-// Two invariants shape every path here:
+// 两条不变量约束着这里的每条路径：
 //
-//  1. An artifact is only installed if its sha512 matches the value pinned by
-//     the source (a local dir is trusted by being on the machine; a market or
-//     https artifact carries the hash in its listing). integrity != trust: the
-//     hash guards the transfer, the source's review guards the bytes.
-//  2. Uninstall only ever deletes PluginDir(env)/<id> — plugin CODE, never a
-//     scanned or user cache path. It is not a clean operation and never touches
-//     a domain.Agent target. This keeps the "deletions go through policy→clean"
-//     invariant honest rather than carving a silent exception.
+//  1. 只有当工件的 sha512 与源所固定的值匹配时才会安装（本地目录因为位于本机
+//     上而被信任；市场或 https 工件在其条目中携带哈希值）。完整性 != 信任：
+//     哈希守护的是传输过程，而来源的审核守护的是字节内容本身。
+//  2. 卸载只会删除 PluginDir(env)/<id> —— 即插件 CODE，绝不会是扫描路径或用户
+//     缓存路径。它不是一次 clean 操作，也绝不触及 domain.Agent 目标。这样能让
+//     “删除必须经过 policy→clean”这条不变量保持诚实，而不是悄悄开一个例外。
 
-// Errors the CLI maps to distinct messages.
+// CLI 将这些错误映射为各自独立的提示信息。
 var (
 	ErrIntegrity = errors.New("downloaded artifact does not match its pinned sha512")
-	// ErrNotInPluginDir re-exported for callers (see store.go).
+	// ErrNotInPluginDir 为调用方重新导出（见 store.go）。
 )
 
-// InstallSource prefixes recognized by spec.
+// InstallSource 是 spec 可识别的前缀。
 const (
 	SpecPrefixLocal  = "local:"
 	SpecPrefixMarket = "market:"
 )
 
-// Installer moves packages in and out of PluginDir(env) and maintains the store.
+// Installer 把插件包移入/移出 PluginDir(env)，并维护 store。
 type Installer struct {
 	Env   paths.Env
 	Store *Store
 	HTTP  *netfetch.Client
-	// Now is injectable for tests (installedAt timestamps).
+	// Now 可注入以便测试使用（用于 installedAt 时间戳）。
 	Now func() time.Time
 }
 
@@ -63,8 +60,8 @@ func (in *Installer) now() time.Time {
 	return time.Now()
 }
 
-// ensurePluginDir creates PluginDir(env) if missing. Every install path needs it
-// (temp extraction dirs and the final <id>/ live under it).
+// ensurePluginDir 在缺失时创建 PluginDir(env)。每条安装路径都需要它
+// （临时解压目录和最终的 <id>/ 都位于其下）。
 func (in *Installer) ensurePluginDir() error {
 	if err := os.MkdirAll(PluginDir(in.Env), 0o755); err != nil {
 		return fmt.Errorf("create plugin dir: %w", err)
@@ -72,11 +69,11 @@ func (in *Installer) ensurePluginDir() error {
 	return nil
 }
 
-// Install adds a plugin from spec and records it. spec forms:
+// Install 根据 spec 添加一个插件并记录它。spec 的形式：
 //
-//	local:<abs-or-rel-path>      install an existing package directory (no network)
-//	market:<id> (or bare id)     resolve a market listing and fetch its pinned artifact
-//	https://…/x.tar.gz           fetch a tarball whose sha512 must be pinned by --sha512
+//	local:<abs-or-rel-path>      安装一个已存在的包目录（不联网）
+//	market:<id>（或裸 id）       解析一个市场条目并抓取其固定的工件
+//	https://…/x.tar.gz           抓取一个 tarball，其 sha512 必须由 --sha512 固定
 func (in *Installer) Install(ctx context.Context, spec, sha512Hex string) (Entry, error) {
 	spec = strings.TrimSpace(spec)
 	if spec == "" {
@@ -88,16 +85,16 @@ func (in *Installer) Install(ctx context.Context, spec, sha512Hex string) (Entry
 	case strings.HasPrefix(spec, SpecPrefixMarket):
 		return in.installMarket(ctx, strings.TrimPrefix(spec, SpecPrefixMarket))
 	case strings.HasPrefix(spec, "https://"), strings.HasPrefix(spec, "http://"):
-		// http:// is accepted only so the local test harness (httptest) and a
-		// dev market work; it is still a networked fetch and still REQUIRES a
-		// pinned sha512. Plain http to an untrusted host is no less verifiable
-		// than https here, because the sha512 is what establishes integrity.
+		// 接受 http:// 仅仅是为了让本地测试环境（httptest）和开发用市场能够工作；
+		// 它仍然是一次联网抓取，且仍然要求一个固定的 sha512。在这里，向不受信任
+		// 的主机发起的明文 http 并不比 https 更难校验，因为真正建立完整性的是
+		// sha512 本身。
 		if sha512Hex == "" {
 			return Entry{}, fmt.Errorf("installing %q requires a pinned sha512 (pass --sha512)", spec)
 		}
 		return in.installTarball(ctx, spec, sha512Hex, spec)
 	default:
-		// A bare word is treated as a market id.
+		// 裸单词被视为一个市场 id。
 		if !idRe.MatchString(spec) {
 			return Entry{}, fmt.Errorf("%q is not a plugin spec (want local:<path>, market:<id>, or an http(s):// tarball)", spec)
 		}
@@ -105,8 +102,8 @@ func (in *Installer) Install(ctx context.Context, spec, sha512Hex string) (Entry
 	}
 }
 
-// installLocal installs (or reinstalls) a package from a directory on disk. No
-// network. This is the path the FAKE_ROOT e2e and the in-repo demos use.
+// installLocal 从磁盘上的一个目录安装（或重新安装）一个包，不联网。
+// 这是 FAKE_ROOT 端到端测试和仓库内 demo 所使用的路径。
 func (in *Installer) installLocal(src string) (Entry, error) {
 	if err := in.ensurePluginDir(); err != nil {
 		return Entry{}, err
@@ -126,9 +123,9 @@ func (in *Installer) installLocal(src string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	// Re-root a copy into PluginDir so installed plugins all live in one place
-	// (and so a local dev plugin is not referenced in place, which a user could
-	// later edit or delete out from under a scan).
+	// 把副本重新根植到 PluginDir，使所有已安装插件都集中在一处
+	// （也让本地开发插件不会被原地引用，否则用户可能在其后被扫描使用期间
+	// 编辑或删除它）。
 	dst := filepath.Join(PluginDir(in.Env), pkg.Manifest.ID)
 	if err := in.replaceDir(dst, abs); err != nil {
 		return Entry{}, err
@@ -140,7 +137,7 @@ func (in *Installer) installLocal(src string) (Entry, error) {
 	return in.record(pkg, "local:"+abs, dst, sha)
 }
 
-// installMarket resolves a market listing and fetches its pinned artifact.
+// installMarket 解析一个市场条目并抓取其固定的工件。
 func (in *Installer) installMarket(ctx context.Context, id string) (Entry, error) {
 	idx := LoadBuiltinMarket()
 	listing, ok := idx.Get(id)
@@ -157,8 +154,8 @@ func (in *Installer) installMarket(ctx context.Context, id string) (Entry, error
 	return in.installTarball(ctx, dl.URL, dl.Sha512, "market:"+id)
 }
 
-// installTarball fetches a .tar.gz, verifies its sha512 against wantHex, and
-// unpacks it into PluginDir/<id>.
+// installTarball 抓取一个 .tar.gz，将其 sha512 与 wantHex 校验，然后
+// 解包到 PluginDir/<id>。
 func (in *Installer) installTarball(ctx context.Context, url, wantHex, spec string) (Entry, error) {
 	if in.HTTP == nil {
 		in.HTTP = netfetch.New()
@@ -173,12 +170,12 @@ func (in *Installer) installTarball(ctx context.Context, url, wantHex, spec stri
 	if !verifySha512(b, wantHex) {
 		return Entry{}, fmt.Errorf("%w (%s)", ErrIntegrity, url)
 	}
-	// Peek at the package id by unpacking into a temp dir first.
+	// 先解包到临时目录，以便查看包的 id。
 	tmp, err := os.MkdirTemp(PluginDir(in.Env), ".fetch-")
 	if err != nil {
 		return Entry{}, fmt.Errorf("temp dir: %w", err)
 	}
-	os.RemoveAll(tmp) // we want the path name, extraction creates it
+	os.RemoveAll(tmp) // 我们只想要这个路径名，解压时会自行创建
 	if err := untarInto(tmp, b); err != nil {
 		os.RemoveAll(tmp)
 		return Entry{}, err
@@ -194,7 +191,7 @@ func (in *Installer) installTarball(ctx context.Context, url, wantHex, spec stri
 		return Entry{}, err
 	}
 	dst := filepath.Join(PluginDir(in.Env), pkg.Manifest.ID)
-	// Rename the validated temp tree into place, replacing any prior install.
+	// 把已校验的临时目录树重命名到位，替换掉之前的任何安装。
 	if err := os.RemoveAll(dst); err != nil {
 		os.RemoveAll(tmp)
 		return Entry{}, err
@@ -208,9 +205,9 @@ func (in *Installer) installTarball(ctx context.Context, url, wantHex, spec stri
 	return in.record(pkg, spec, dst, hex.EncodeToString(sum[:]))
 }
 
-// record validates the installed tree once more and writes the store entry.
+// record 再次校验已安装的目录树，并写入 store 条目。
 func (in *Installer) record(pkg *Package, spec, dir, sha string) (Entry, error) {
-	// Re-validate the copy that will actually run, not just the source bytes.
+	// 重新校验真正会运行的那份副本，而不仅仅是源字节。
 	if _, err := LoadPackage(dir); err != nil {
 		os.RemoveAll(dir)
 		return Entry{}, fmt.Errorf("installed package failed validation: %w", err)
@@ -235,7 +232,7 @@ func (in *Installer) record(pkg *Package, spec, dir, sha string) (Entry, error) 
 		}
 		e.Entry = rel
 		if err := os.Chmod(filepath.Join(dir, rel), 0o755); err != nil && !os.IsNotExist(err) {
-			// chmod is best-effort on hosts that ignore it (Windows).
+			// 在忽略 chmod 的主机（Windows）上，chmod 尽力而为即可。
 			_ = err
 		}
 	}
@@ -245,10 +242,10 @@ func (in *Installer) record(pkg *Package, spec, dir, sha string) (Entry, error) 
 	return e, nil
 }
 
-// Uninstall removes a plugin's package directory and its store entry. It deletes
-// ONLY PluginDir(env)/<id>: if the store's recorded path has drifted outside the
-// plugin directory (a corrupted or hand-edited record), it refuses rather than
-// delete, so the uninstaller can never be aimed at real user data.
+// Uninstall 删除一个插件的包目录及其 store 条目。它只删除
+// PluginDir(env)/<id>：如果 store 中记录的路径已漂移到插件目录之外
+// （记录被破坏或被手工编辑过），它会拒绝而不是删除，从而使卸载器
+// 永远无法被指向真实的用户数据。
 func (in *Installer) Uninstall(id string) error {
 	e, ok := in.Store.Get(id)
 	if !ok {
@@ -268,18 +265,17 @@ func (in *Installer) Uninstall(id string) error {
 	return nil
 }
 
-// UpdateInfo describes one plugin with a newer market version available.
+// UpdateInfo 描述一个在市场上有更新版本可用的插件。
 type UpdateInfo struct {
 	ID        string `json:"id"`
 	Current   string `json:"current"`
 	Available string `json:"available"`
 }
 
-// PendingUpdates compares installed plugins' versions against the market. It
-// fetches the market over the network (this is the explicit `update --check`
-// path), falling back to the built-in/cached copy. A plugin with no market
-// listing is not reported — it was likely installed from a local dir or an
-// https URL and updates out-of-band.
+// PendingUpdates 将已安装插件的版本与市场进行比较。它会联网抓取市场
+// （这就是显式的 `update --check` 路径），并回退到内置/缓存的副本。
+// 没有市场条目的插件不会被报告 —— 它很可能是从本地目录或 https URL
+// 安装的，需要带外更新。
 func (in *Installer) PendingUpdates(ctx context.Context, id string) ([]UpdateInfo, error) {
 	if in.HTTP == nil {
 		in.HTTP = netfetch.New()
@@ -301,9 +297,9 @@ func (in *Installer) PendingUpdates(ctx context.Context, id string) ([]UpdateInf
 	return out, nil
 }
 
-// UpdateAll updates one plugin (id != "") or every installed plugin that has a
-// pending market update (id == ""). It returns the ids that were updated. Only
-// plugins whose market listing carries a pinned sha512 are updatable here.
+// UpdateAll 更新一个插件（id != ""）或所有有待处理市场更新的已安装插件
+// （id == ""）。它返回被更新的 id。只有市场条目携带固定 sha512 的插件
+// 才能在这里被更新。
 func (in *Installer) UpdateAll(ctx context.Context, id string) ([]string, error) {
 	pending, err := in.PendingUpdates(ctx, id)
 	if err != nil {
@@ -319,9 +315,9 @@ func (in *Installer) UpdateAll(ctx context.Context, id string) ([]string, error)
 	return updated, nil
 }
 
-// versionLess compares two dotted version strings numerically segment by
-// segment ("0.2.10" > "0.2.9"). It is deliberately simple — no prerelease or
-// metadata handling — because a plugin version is a short dotted number.
+// versionLess 按段逐段以数值方式比较两个点分版本字符串
+// （"0.2.10" > "0.2.9"）。它刻意保持简单 —— 不处理预发布版本或元数据 ——
+// 因为插件版本只是一个简短的点分数字。
 func versionLess(a, b string) bool {
 	as := strings.Split(a, ".")
 	bs := strings.Split(b, ".")
@@ -340,8 +336,8 @@ func versionLess(a, b string) bool {
 	return false
 }
 
-// replaceDir copies src to dst, replacing any prior dst. It goes through a temp
-// dir + rename so a failed copy never leaves a half-installed plugin.
+// replaceDir 将 src 复制到 dst，替换掉之前的任何 dst。它通过临时目录 +
+// 重命名来完成，从而使复制失败时绝不会留下一个安装了一半的插件。
 func (in *Installer) replaceDir(dst, src string) error {
 	if err := os.RemoveAll(dst); err != nil {
 		return err
@@ -363,18 +359,17 @@ func (in *Installer) replaceDir(dst, src string) error {
 	return nil
 }
 
-// --- helpers ---
+// --- 辅助函数 ---
 
 func envOS(env paths.Env) string { return env.OS }
 func envArch(_ paths.Env) string { return archValue() }
 
-// archValue returns the build-time GOARCH. Kept behind a function so tests can
-// reason about a single indirection point.
+// archValue 返回构建时的 GOARCH。把它包在函数背后，是为了让测试可以
+// 针对单一的间接层进行推理。
 func archValue() string { return runtime.GOARCH }
 
-// packageRoot returns the single top-level directory inside an unpacked
-// tarball's temp dir, so we can rename it into place. A tarball that unpacks to
-// more than one root dir is refused.
+// packageRoot 返回已解压 tarball 临时目录内唯一的那一个顶层目录，以便我们
+// 能把它重命名到位。如果 tarball 解压出多个顶层目录，则拒绝。
 func packageRoot(tmp string) (string, error) {
 	entries, err := os.ReadDir(tmp)
 	if err != nil {
@@ -392,8 +387,8 @@ func packageRoot(tmp string) (string, error) {
 	return dirs[0], nil
 }
 
-// verifySha512 reports whether b's sha512 matches wantHex (hex, case-insensitive),
-// in constant time.
+// verifySha512 以恒定时间判断 b 的 sha512 是否与 wantHex（十六进制、大小写
+// 不敏感）匹配。
 func verifySha512(b []byte, wantHex string) bool {
 	sum := sumSha512(b)
 	got := hex.EncodeToString(sum[:])
@@ -403,8 +398,8 @@ func verifySha512(b []byte, wantHex string) bool {
 
 func sumSha512(b []byte) [sha512.Size]byte { return sha512.Sum512(b) }
 
-// hashTree returns a hex sha512 over the file names and contents of a directory
-// tree, walked in sorted order, for a stable identity of an installed package.
+// hashTree 按排序顺序遍历一个目录树，对其中的文件名和内容计算 sha512 并返回
+// 十六进制结果，用作已安装包的稳定标识。
 func hashTree(dir string) (string, error) {
 	h := sha512.New()
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
@@ -436,9 +431,9 @@ func hashTree(dir string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// untarInto unpacks a .tar.gz into dir with hardening: refuse absolute member
-// names, any ".." element, symlinks/hardlinks/devices, and any member whose
-// resolved path escapes dir. Per-file and total size are capped.
+// untarInto 将一个 .tar.gz 解包到 dir，并做了加固：拒绝绝对路径成员名、任何
+// ".." 元素、symlink/硬链接/设备文件，以及任何解析后路径逃逸出 dir 的成员。
+// 单文件大小和总大小都有上限。
 func untarInto(dir string, b []byte) error {
 	gz, err := gzip.NewReader(strings.NewReader(string(b)))
 	if err != nil {
@@ -468,8 +463,8 @@ func untarInto(dir string, b []byte) error {
 		switch hdr.Typeflag {
 		case tar.TypeReg, tar.TypeDir:
 		default:
-			// Symlinks (TypeSymlink), hardlinks (TypeLink), devices, etc. are
-			// refused: they can redirect reads/writes outside the package.
+			// 拒绝 symlink（TypeSymlink）、硬链接（TypeLink）、设备文件等：
+			// 它们可能把读写重定向到包之外。
 			return fmt.Errorf("tarball member %q is not a regular file or directory (type %d)", name, hdr.Typeflag)
 		}
 		target := filepath.Clean(filepath.Join(cleanDir, name))
@@ -512,8 +507,8 @@ func untarInto(dir string, b []byte) error {
 	return nil
 }
 
-// copyTree recursively copies src to dst without following symlinks (refusing
-// them, matching LoadPackage).
+// copyTree 递归地把 src 复制到 dst，不跟随 symlink（遇到则拒绝，与
+// LoadPackage 保持一致）。
 func copyTree(dst, src string) error {
 	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {

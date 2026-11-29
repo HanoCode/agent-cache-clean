@@ -12,9 +12,9 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
 
-// fakeTrash records what it was asked to move, mirroring clean's own test
-// double. It lets a GUI test assert "nothing moved" / "moved exactly these" without
-// touching a real trash.
+// fakeTrash 记录它被要求移动了什么，对应 clean 自身的测试
+// 替身。它让 GUI 测试无需触碰真实的废纸篓就能断言
+// "什么都没移动"/"恰好移动了这些"。
 type fakeTrash struct {
 	name      string
 	available bool
@@ -34,18 +34,19 @@ func (f *fakeTrash) Available() bool { return f.available }
 
 var _ trash.Trash = (*fakeTrash)(nil)
 
-// fixture builds a backend pointed at a throwaway home (so neither the real
-// user's agent dirs nor their history/config dir are touched), plus a codex
-// computer-use temp cache we can safely ask to delete. Returns the backend, the
-// recording trash, and the path that should be reclaimable.
+// fixture 构建一个指向一次性 home 的后端（这样既不会触碰真实
+// 用户的 agent 目录，也不会触碰他们的 history/config 目录），
+// 外加一个我们可以安全地请求删除的 codex
+// computer-use 临时缓存。返回该后端、记录用
+// 废纸篓，以及应当可回收的路径。
 func fixture(t *testing.T) (*App, *fakeTrash, string) {
 	t.Helper()
 	home := t.TempDir()
 
-	// codex computer-use is RiskSafe + RunSafe, so it is deletable even though
-	// no agent process is running and no capability is granted for process
-	// enumeration beyond the conservative default. We make it old enough to
-	// clear the 24h recency guard.
+	// codex computer-use 是 RiskSafe + RunSafe，因此即便没有 agent 进程
+	// 在运行、除保守默认之外也没有授予进程
+	// 枚举的能力，它依然是可删除的。我们把它做得足够旧，以便
+	// 越过 24h 新近度守卫。
 	target := mkFile(t, home, ".codex/computer-use/shot.png", 4096, true)
 
 	bin := &fakeTrash{name: "fake", available: true}
@@ -75,7 +76,7 @@ func mkFile(t *testing.T, base, rel string, size int, old bool) string {
 	return p
 }
 
-// Scan is read-only: it must not move or remove anything.
+// Scan 是只读的：它一定不能移动或删除任何东西。
 func TestScan_ReadOnly(t *testing.T) {
 	app, bin, target := fixture(t)
 
@@ -94,8 +95,8 @@ func TestScan_ReadOnly(t *testing.T) {
 	}
 }
 
-// The single most important GUI safety test: Clean WITHOUT confirm is a dry-run
-// and deletes nothing, mirroring `clean` without --yes.
+// 最重要的一项 GUI 安全测试：不带 confirm 的 Clean 是一次 dry-run
+// 且什么也不删除，对应不带 --yes 的 `clean`。
 func TestClean_NoConfirmIsDryRun(t *testing.T) {
 	app, bin, target := fixture(t)
 
@@ -117,7 +118,7 @@ func TestClean_NoConfirmIsDryRun(t *testing.T) {
 	}
 }
 
-// With confirm, the reclaimable target moves to the (fake) trash.
+// 带 confirm 时，可回收目标被移动到（假的）废纸篓。
 func TestClean_ConfirmMovesToTrash(t *testing.T) {
 	app, bin, target := fixture(t)
 
@@ -142,8 +143,8 @@ func TestClean_ConfirmMovesToTrash(t *testing.T) {
 	}
 }
 
-// When the trash backend is unavailable, a confirmed clean must REFUSE rather
-// than fall back to a hard delete. This is the "offer nothing" guarantee.
+// 当废纸篓后端不可用时，一次已确认的 clean 必须拒绝，而不是
+// 退回到硬删除。这就是"什么都不提供"的保证。
 func TestClean_TrashUnavailableRefuses(t *testing.T) {
 	home := t.TempDir()
 	mkFile(t, home, ".codex/computer-use/shot.png", 4096, true)
@@ -167,8 +168,8 @@ func TestClean_TrashUnavailableRefuses(t *testing.T) {
 	}
 }
 
-// Runaway budget: a maxEntries cap of 0 allows the single item, but a cap of 0
-// means unbounded; verify a tight cap is honoured through the GUI path too.
+// 失控预算：maxEntries 上限为 0 时允许该单个条目，但上限为 0
+// 也可能意味着无上限；验证一个紧的上限在 GUI 路径中同样得到遵守。
 func TestClean_MaxEntriesBudget(t *testing.T) {
 	home := t.TempDir()
 	mkFile(t, home, ".codex/computer-use/a.png", 4096, true)

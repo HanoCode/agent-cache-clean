@@ -1,0 +1,45 @@
+# A declarative agent definition in the existing sensesearch/v1 schema.
+# This is the SAME format agents.d uses (see docs/PLUGINS.md P0), so a plugin
+# author writes one file format whether the plugin is hand-installed or comes
+# from the marketplace.
+#
+# `demoagent` is deliberately fictional: its home (~/.demoagent) does not exist
+# on any real machine, so installing this plugin and scanning adds a topology
+# that resolves to nothing. It exists to exercise install/uninstall/update and
+# the tighten-only merge, never to clean real data.
+apiVersion: sensesearch/v1
+kind: Agent
+metadata:
+  id: demoagent
+  name: Demo Agent
+  color: "#8b5cf6"
+  home: "~/.demoagent"
+  bin: demoagent
+  desktopApp:
+    darwin: ["/Applications/DemoAgent.app"]
+    windows: ["%LOCALAPPDATA%\\Programs\\DemoAgent\\DemoAgent.exe"]
+spec:
+  components:
+    - id: cache
+      label: "运行缓存"
+      kind: other
+      targets:
+        - id: cache
+          relPath: "Cache"
+          kind: other
+          risk: safe
+          description: "运行缓存，删除后自动重建"
+          cleanup: contents
+    - id: sessions
+      label: "会话记录"
+      kind: session
+      targets:
+        - id: sessions
+          relPath: "sessions"
+          kind: session
+          risk: sensitive
+          description: "历史会话，删除后无法找回"
+          cleanup: contents
+  protected:
+    - "settings.json"
+    - "config.json"

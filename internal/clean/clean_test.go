@@ -12,9 +12,9 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
 
-// --- fakes -----------------------------------------------------------------
+// --- 替身（fakes） ------------------------------------------------------------
 
-// fakeTrash records what it was asked to move.
+// fakeTrash 记录它被要求移动了什么。
 type fakeTrash struct {
 	name      string
 	available bool
@@ -36,7 +36,7 @@ func (f *fakeTrash) Move(_ context.Context, paths []string) ([]trash.Entry, erro
 func (f *fakeTrash) Name() string    { return f.name }
 func (f *fakeTrash) Available() bool { return f.available }
 
-// var _ ensures the fakes satisfy the interface at compile time.
+// var _ 确保这些替身在编译期满足接口。
 var (
 	_ trash.Trash = (*fakeTrash)(nil)
 )
@@ -97,17 +97,17 @@ func TestRun_MovesVerifiedEntries(t *testing.T) {
 	}
 }
 
-// The critical TOCTOU test: if the file changed after planning (here, its size
-// grew), the executor must SKIP it, not delete the wrong/new bytes.
+// 关键的 TOCTOU 测试：如果文件在规划之后发生了变化（这里是它的
+// 大小变大了），executor 必须跳过它，而不是删除错误/新的字节。
 func TestRun_IdentityDriftSkipsEntry(t *testing.T) {
 	dir := t.TempDir()
 	p := mkFile(t, dir, "changing.bin", 100)
 	bin := &fakeTrash{name: "fake", available: true}
 	ex := New(bin)
 
-	// Freeze an identity captured for size 100, then grow the file.
+	// 冻结一个针对大小 100 捕获的 identity，然后把文件变大。
 	stale := identityFor(t, p)
-	mkFile(t, dir, "changing.bin", 999) // rewrite, bigger
+	mkFile(t, dir, "changing.bin", 999) // 重写，变得更大
 
 	plan := &domain.CleanupPlan{
 		Mode:    "trash",
@@ -128,7 +128,7 @@ func TestRun_IdentityDriftSkipsEntry(t *testing.T) {
 	}
 }
 
-// A file that vanished after planning is a no-op skip, not an error.
+// 规划之后消失的文件是一次 no-op 跳过，而不是一个错误。
 func TestRun_VanishedFileIsNoopSkip(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "gone.bin")
@@ -158,7 +158,7 @@ func TestRun_BackendErrorCountedAsFailure(t *testing.T) {
 		Mode:    "trash",
 		Entries: []domain.PathSnapshot{{Path: p, Size: 10, Identity: identityFor(t, p)}},
 	}
-	// The backend returns (nil, err); nothing moves but run must not panic.
+	// 后端返回 (nil, err)；什么都没移动，但 run 一定不能 panic。
 	rep, err := ex.Run(context.Background(), plan)
 	if err != nil {
 		t.Fatalf("backend error should be per-entry, not fatal: %v", err)
@@ -168,15 +168,15 @@ func TestRun_BackendErrorCountedAsFailure(t *testing.T) {
 	}
 }
 
-// identityFor captures a real identity via the plan-side helper logic,
-// reproduced here (Lstat + stat) so the test exercises the executor's verify.
+// identityFor 通过 plan 侧的辅助逻辑捕获真实 identity，
+// 这里将其复现（Lstat + stat），以便测试真正锻炼 executor 的校验。
 func identityFor(t *testing.T, p string) domain.FileIdentity {
 	t.Helper()
 	fi, err := os.Lstat(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Reuse the clean package's own extractor for consistency.
+	// 复用 clean 包自身的提取器以保持一致。
 	return platformIdentityFromInfo(fi)
 }
 

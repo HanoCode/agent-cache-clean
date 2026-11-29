@@ -5,7 +5,7 @@
 
 ## Build
 
-Requires Go 1.22+.
+Requires Go 1.26+.
 
 ```bash
 make            # -> ./bin/sensesearch

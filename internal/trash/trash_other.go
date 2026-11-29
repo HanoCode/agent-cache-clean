@@ -7,12 +7,11 @@ import (
 	"errors"
 )
 
-// OtherTrash is a non-destructive fallback for unsupported hosts (Linux dev,
-// CI). It reports Available()==false so the policy layer refuses every delete.
+// OtherTrash 是不受支持 host（Linux 开发机、CI）上的非破坏性回退实现。
+// 它报告 Available()==false，使 policy 层拒绝每一次删除。
 //
-// This is deliberate: on a host with no real trash backend, SenseScrub offers
-// nothing rather than falling back to a hard delete. See DESIGN.md ("offer
-// nothing rather than hard-delete").
+// 这是有意为之：在没有真实回收站后端的 host 上，SenseScrub 宁可什么都不提供，
+// 也不回退到硬删除。见 DESIGN.md（"offer nothing rather than hard-delete"）。
 type OtherTrash struct{}
 
 func New() Trash { return OtherTrash{} }

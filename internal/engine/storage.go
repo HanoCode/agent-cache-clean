@@ -8,14 +8,13 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 )
 
-// StorageNode is one node of the storage-occupancy tree. Mirrors
-// docs/STORAGE_MAP.md §2 and web/src/types.ts StorageNode — the single
-// contract between the Go engine and the React treemap.
+// StorageNode 是存储占用树中的一个节点。它对应
+// docs/STORAGE_MAP.md §2 与 web/src/types.ts 的 StorageNode —— 是 Go 引擎
+// 与 React treemap 之间的唯一契约。
 //
-// size is the node's OWN bytes plus all descendants' (a directory rollup), so a
-// parent's area is always the sum of its children. risk propagates the highest
-// (most dangerous) risk among descendants upward so the treemap can color a
-// whole subtree by its worst case.
+// size 是该节点自身的字节数加上所有后代节点的字节数（目录汇总），因此
+// 父节点的面积始终等于其子节点面积之和。risk 把后代节点中最高（最危险）
+// 的风险向上传递，使 treemap 能按最坏情况为整棵子树着色。
 type StorageNode struct {
 	ID        string        `json:"id"`
 	Name      string        `json:"name"`
@@ -29,14 +28,12 @@ type StorageNode struct {
 	Locked    bool          `json:"locked"`
 }
 
-// Aggregate rebuilds the flat candidate list into a storage tree by splitting
-// each candidate's display path into segments and nesting them under a shared
-// root. Sizes roll up parent-ward and risk propagates the highest tier up, so
-// the frontend treemap can color and size every rectangle from this one tree.
+// Aggregate 把扁平的候选列表重建为一棵存储树：将每个候选的显示路径切分成
+// 多段，并把它们嵌套到一个共享根节点下。size 向父节点汇总，risk 把最高
+// 层级向上传递，这样前端 treemap 就能从这一棵树为每个矩形着色和定尺寸。
 //
-// The root is a synthetic "AI 相关占用" node (the tool's focus), not the whole
-// disk — the spec (STORAGE_MAP.md §4) deliberately avoids showing irrelevant
-// system files first.
+// 根节点是一个合成的 "AI 相关占用" 节点（本工具的关注点），而非整块
+// 磁盘 —— 规格（STORAGE_MAP.md §4）刻意避免先展示无关的系统文件。
 func Aggregate(cands []domain.Candidate) StorageNode {
 	root := StorageNode{
 		ID:   "root",
@@ -46,12 +43,12 @@ func Aggregate(cands []domain.Candidate) StorageNode {
 	}
 
 	for _, c := range cands {
-		// Walk the display path's segments, creating intermediate nodes as
-		// needed. DisplayPath is "~/.codex/computer-use/old.bin" style — the
-		// "~" prefix is stripped and each "/" segment becomes a level.
+		// 遍历显示路径的各段，按需创建中间节点。DisplayPath 是
+		// "~/.codex/computer-use/old.bin" 这种形式 —— 去掉 "~" 前缀后，
+		// 每一个 "/" 分段成为一层。
 		segs := splitDisplayPath(c.DisplayPath)
 		if len(segs) == 0 {
-			// Fall back to a single node keyed by the resolved path.
+			// 退回到以解析后的路径为键的单个节点。
 			segs = []string{path.Base(c.ResolvedPath)}
 		}
 		cur := &root
@@ -73,7 +70,7 @@ func Aggregate(cands []domain.Candidate) StorageNode {
 			_ = i
 			cur = child
 		}
-		// cur is now the leaf representing this candidate.
+		// 此时 cur 就是代表该候选的叶子节点。
 		cur.Size += c.Size
 		cur.FileCount += c.Files
 		cur.Agent = c.AgentName
@@ -89,8 +86,8 @@ func Aggregate(cands []domain.Candidate) StorageNode {
 	return root
 }
 
-// splitDisplayPath breaks "~/.codex/computer-use/" into segments, dropping the
-// leading "~" and empty pieces from trailing slashes.
+// splitDisplayPath 把 "~/.codex/computer-use/" 切分成多段，去掉开头的 "~"
+// 以及末尾斜杠产生的空片段。
 func splitDisplayPath(p string) []string {
 	p = strings.TrimPrefix(p, "~")
 	var out []string
@@ -102,7 +99,7 @@ func splitDisplayPath(p string) []string {
 	return out
 }
 
-// findChild returns the existing child with the given name, or nil.
+// findChild 返回具有给定名称的已有子节点，若无则返回 nil。
 func (n *StorageNode) findChild(name string) *StorageNode {
 	for i := range n.Children {
 		if n.Children[i].Name == name {
@@ -112,9 +109,9 @@ func (n *StorageNode) findChild(name string) *StorageNode {
 	return nil
 }
 
-// rollup sums each node's size/filecount over its descendants and propagates
-// the highest risk + any locked flag upward. Size set at the leaf is preserved;
-// internal nodes accumulate from children.
+// rollup 把每个节点的 size/filecount 在其所有后代上求和，并把最高风险
+// 与 locked 标志向上传递。叶子节点上设置的 size 被保留；内部节点从子节点
+// 累加而来。
 func rollup(n *StorageNode) (int64, int, domain.Risk, bool) {
 	var size int64
 	var files int
@@ -136,8 +133,8 @@ func rollup(n *StorageNode) (int64, int, domain.Risk, bool) {
 	n.Size = size
 	n.FileCount = files
 	n.Locked = locked
-	// A node with its own explicit risk (a leaf candidate) keeps it if it ranks
-	// higher than its children's propagated risk.
+	// 拥有自身显式风险的节点（叶子候选）若其风险层级高于子节点传递上来的
+	// 风险，则保留自身的风险。
 	if own := domain.Risk(n.Risk); riskRank(own) > riskRank(worst) {
 		worst = own
 	}
@@ -145,8 +142,8 @@ func rollup(n *StorageNode) (int64, int, domain.Risk, bool) {
 	return size, files, worst, locked
 }
 
-// riskRank orders risk tiers by severity for upward propagation. Higher rank =
-// more dangerous; unknown ranks lowest so a real classification always wins.
+// riskRank 按严重程度为各风险层级排序，用于向上传递。排名越高越危险；
+// unknown 排名最低，因此任何真实的分类结果总会胜出。
 func riskRank(r domain.Risk) int {
 	switch r {
 	case domain.RiskProtected:
@@ -159,13 +156,13 @@ func riskRank(r domain.Risk) int {
 		return 2
 	case domain.RiskSafe:
 		return 1
-	default: // unknown
+	default: // unknown（未知）
 		return 0
 	}
 }
 
-// sortChildren orders each level by size descending so the treemap lays out the
-// biggest occupant first (squarify prefers that for near-square rectangles).
+// sortChildren 将每一层按 size 降序排列，使 treemap 先布局占用最大的
+// 项（squarify 算法在生成接近正方形的矩形时更偏好这种顺序）。
 func sortChildren(n *StorageNode) {
 	sort.SliceStable(n.Children, func(i, j int) bool {
 		return n.Children[i].Size > n.Children[j].Size

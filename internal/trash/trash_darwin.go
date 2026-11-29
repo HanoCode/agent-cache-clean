@@ -10,18 +10,16 @@ import (
 	"time"
 )
 
-// DarwinTrash moves items to ~/.Trash by direct filesystem rename.
+// DarwinTrash 通过直接文件系统重命名把条目移入 ~/.Trash。
 //
-// WHY NOT FINDER: probing showed `osascript ... tell application "Finder" to
-// delete` times out with no window server (AppleEvent error -1712). A direct
-// move to ~/.Trash is what the GUI and the headless CLI can both rely on. It
-// is reversible (the file still exists) which is all the trash contract
-// requires. It does not restore the exact original "put back" metadata that
-// Finder records, so undo in M1 re-moves by recorded original path rather than
-// relying on Finder's put-back.
+// 为什么不用 FINDER：探测发现 `osascript ... 告诉应用 "Finder" 删除` 会超时，
+// 因为没有窗口服务器（AppleEvent 错误 -1712）。直接移入 ~/.Trash 是 GUI 和无头 CLI
+// 都能依赖的。它是可恢复的（文件还在），这就是回收站契约所要求的全部。它不恢复
+// Finder 记录的原始"放回"元数据，因此 M1 的 undo 会按记录的原始路径重新移入，
+// 而不是依赖 Finder 的放回。
 type DarwinTrash struct{}
 
-// New returns the platform trash backend.
+// New 返回平台回收站后端。
 func New() Trash { return DarwinTrash{} }
 
 func (DarwinTrash) Name() string { return "macOS Trash" }
@@ -88,7 +86,7 @@ func trashDir() (string, error) {
 	return dir, nil
 }
 
-// moveTo renames src into dir, uniquifying the basename on collision.
+// moveTo 把 src 重命名为 dir，冲突时对 basename 做唯一化。
 func moveTo(dir, src string) (string, error) {
 	base := filepath.Base(src)
 	dst := filepath.Join(dir, base)

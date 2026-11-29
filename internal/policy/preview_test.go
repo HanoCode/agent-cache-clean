@@ -15,9 +15,9 @@ func guard2(t *testing.T) *safety.Guard {
 	return safety.NewGuard(env, time.Now(), nil)
 }
 
-// PreviewOnly lets the planner enumerate everything that WOULD be authorized
-// (it is read-only), even though the confirmation/capability gates are absent.
-// This is what makes `plan` a useful preview.
+// PreviewOnly 让 planner 枚举出所有本会被授权的内容
+// （它是只读的），即便确认/能力门并不存在。
+// 这正是让 `plan` 成为一个有用预览的关键。
 func TestAuthorize_PreviewEnumeratesWithoutConfirmation(t *testing.T) {
 	in := Input{Now: time.Now(), Mode: ModeTrash, Granted: map[Capability]bool{},
 		RunningAgents: map[string]bool{}, ConfirmToken: "", PreviewOnly: true}
@@ -28,8 +28,8 @@ func TestAuthorize_PreviewEnumeratesWithoutConfirmation(t *testing.T) {
 	}
 }
 
-// Preview must NOT bypass the safety gates: a protected credential is still
-// refused in preview, so the plan cannot even suggest deleting it.
+// 预览一定不能绕过安全门：受保护凭据在预览中仍然
+// 被拒绝，这样 plan 连"建议删除它"都不会。
 func TestAuthorize_PreviewStillRefusesProtected(t *testing.T) {
 	in := Input{Now: time.Now(), Mode: ModeTrash, Granted: map[Capability]bool{},
 		RunningAgents: map[string]bool{}, ConfirmToken: "", PreviewOnly: true}
@@ -41,8 +41,8 @@ func TestAuthorize_PreviewStillRefusesProtected(t *testing.T) {
 	}
 }
 
-// Preview must NOT bypass the running-process lock — a plan should show the
-// lock rather than hide it.
+// 预览一定不能绕过运行中进程锁——plan 应当展示该锁
+// 而不是隐藏它。
 func TestAuthorize_PreviewStillHonorsRunningLock(t *testing.T) {
 	in := Input{Now: time.Now(), Mode: ModeTrash, Granted: map[Capability]bool{},
 		RunningAgents: map[string]bool{"codex": true}, ConfirmToken: "", PreviewOnly: true}
@@ -53,9 +53,9 @@ func TestAuthorize_PreviewStillHonorsRunningLock(t *testing.T) {
 	}
 }
 
-// The invariant that matters most: even though preview enumerates, only a
-// NON-preview run with a confirmation token yields Allow. Without preview,
-// the same input refuses.
+// 最关键的不变量：即便预览会枚举，也只有一次
+// 非预览的运行携带确认令牌才会产生 Allow。在没有预览时，
+// 相同输入会拒绝。
 func TestAuthorize_NonPreviewStillRequiresConfirmation(t *testing.T) {
 	in := Input{Now: time.Now(), Mode: ModeTrash, Granted: map[Capability]bool{},
 		RunningAgents: map[string]bool{}, ConfirmToken: "", PreviewOnly: false}

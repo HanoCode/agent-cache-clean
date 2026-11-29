@@ -11,14 +11,12 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// InstalledPlugins loads every ENABLED entry in the store as a Plugin and
-// reports one Status per entry. It is the bridge between the installed-plugin
-// store and the Registry.
+// InstalledPlugins 把存储中每一个 ENABLED 条目加载为一个 Plugin，并对每个条目
+// 报告一个 Status。它是已安装插件存储与 Registry 之间的桥梁。
 //
-// Isolate-failure: a declarative package whose agents fail to compile, or a
-// native plugin that fails to launch or returns bad bytes, becomes a
-// Status{State:"failed"} and contributes NO agents — it never aborts loading.
-// A plugin is fail-closed: when we can't prove it's well-formed, it adds nothing.
+// 失败隔离：一个声明式包若其 agent 编译失败，或一个原生插件启动失败或返回坏字节，
+// 则成为 Status{State:"failed"} 且不提供任何 agent —— 它绝不会中止加载。
+// 插件是 fail-closed 的：当我们无法证明它格式良好时，它不添加任何东西。
 func InstalledPlugins(env paths.Env, st *Store) ([]Plugin, []Status) {
 	var plugins []Plugin
 	var statuses []Status
@@ -55,7 +53,7 @@ func InstalledPlugins(env paths.Env, st *Store) ([]Plugin, []Status) {
 	return plugins, statuses
 }
 
-// declarativeEntry wraps an installed declarative package as a Plugin.
+// declarativeEntry 把一个已安装的声明式包包装为 Plugin。
 func declarativeEntry(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 	man := Manifest{
 		ID:      e.ID,
@@ -89,13 +87,13 @@ func declarativeEntry(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 	return Static(man, agents), st
 }
 
-// nativeEntry wraps an installed native package as a Plugin backed by a
-// subprocess (see native.go). Implemented in native.go.
+// nativeEntry 把一个已安装的原生包包装为由子进程支撑的 Plugin (见 native.go)。
+// 在 native.go 中实现。
 func nativeEntry(env paths.Env, pkg *Package, e Entry) (Plugin, Status) {
 	return newNativePlugin(env, pkg, e)
 }
 
-// readSmall reads a file of at most 1 MiB (declarative agent files are tiny).
+// readSmall 读取至多 1 MiB 的文件（声明式 agent 文件很小）。
 func readSmall(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

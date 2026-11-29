@@ -1,19 +1,16 @@
-// Package gui hosts the Wails-bound backend for the desktop app (M2).
+// Package gui 为桌面应用（M2）承载 Wails 绑定的后端。
 //
-// It is deliberately thin: every method delegates to internal/engine, which is
-// the SAME policy-gated pipeline the CLI uses. The GUI never decides
-// permissions for itself — it renders what policy returns, and it mints a
-// confirmation token only when the user explicitly confirmed in the UI.
+// 它刻意保持单薄：每个方法都委托给 internal/engine，后者是与 CLI 使用的完全相同的
+// policy 门控流水线。GUI 绝不自行决定权限 —— 它渲染 policy 的返回值，并且只在用户
+// 在 UI 中显式确认后才铸造确认令牌。
 //
-// Why not bind engine directly: Wails v2 exposes a bound struct as
-// window.go.<pkg>.<Struct>. The frontend calls window.go.main.App.Scan, so the
-// bound App must live in package main. That main-package App forwards here, so
-// all real logic stays inside internal/ (AGENTS.md layering: pure core, thin
-// edges).
+// 为什么不直接绑定 engine：Wails v2 把一个绑定结构体暴露为 window.go.<pkg>.<Struct>。
+// 前端调用 window.go.main.App.Scan，因此被绑定的 App 必须位于 package main。
+// 那个 main-package 的 App 把调用转发到这里，从而所有真实逻辑都留在 internal/ 内
+// （AGENTS.md 分层：纯核心，薄边缘）。
 //
-// SAFETY: this package can delete files on the user's machine. It never
-// hard-deletes without an explicit opt-in AND a second confirmation, and it
-// refuses (rather than falling back) when the trash backend is unavailable.
+// SAFETY：本包可以删除用户机器上的文件。它绝不会在没有显式 opt-in 且二次确认的情况下
+// 硬删除；当回收站后端不可用时，它选择拒绝（而不是回退）。
 package gui
 
 import (
@@ -32,38 +29,35 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
 
-// App is the Wails-bound backend. One instance per app run. Methods are
-// invoked from the frontend over the Wails bridge.
+// App 是 Wails 绑定的后端。每次应用运行一个实例。方法由前端通过 Wails bridge 调用。
 type App struct {
 	env   paths.Env
 	ctx   context.Context
 	trash trash.Trash
 }
 
-// New builds the backend bound to the real OS environment.
+// New 构建绑定到真实 OS 环境的后端。
 func New() *App {
 	return &App{env: paths.OS(), trash: trash.New()}
 }
 
-// WithEnv overrides the environment (used by tests / FAKE_ROOT). Not exposed
-// to the frontend; it lets a test drive the backend against a fixture root
-// instead of the real user home. It also redirects the history store so a test
-// never writes to the real user's config directory.
+// WithEnv 覆盖环境（供测试 / FAKE_ROOT 使用）。不暴露给前端；它让测试可以针对
+// fixture root 驱动后端，而不是真实用户主目录。它还重定向 history store，
+// 使测试绝不会写到真实用户的 config 目录。
 func (a *App) WithEnv(env paths.Env) *App {
 	a.env = env
 	return a
 }
 
-// WithTrash overrides the trash backend (tests inject a recording fake).
-// Not exposed to the frontend.
+// WithTrash 覆盖回收站后端（测试注入一个会记录的 fake）。不暴露给前端。
 func (a *App) WithTrash(bin trash.Trash) *App {
 	a.trash = bin
 	return a
 }
 
-// Start records the Wails runtime context so methods can honour cancellation.
-// The binding wrapper (main_gui.go) calls it from OnStartup. Exported because
-// the wrapper lives in a different package; it is not bound to the frontend.
+// Start 记录 Wails 运行时上下文，使方法能够遵守取消操作。
+// 绑定包装器（main_gui.go）从 OnStartup 调用它。之所以导出是因为包装器位于另一个
+// package；它不绑定到前端。
 func (a *App) Start(ctx context.Context) { a.ctx = ctx }
 
 func (a *App) ctxOrTimeout() (context.Context, context.CancelFunc) {
@@ -73,9 +67,8 @@ func (a *App) ctxOrTimeout() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 10*time.Minute)
 }
 
-// Scan performs the read-only scan and returns the same JSON envelope the CLI
-// emits (`sensesearch scan`), so the frontend's types.ts contract has exactly
-// one producer. Read-only: nothing is modified.
+// Scan 执行只读扫描，并返回与 CLI 输出（`sensesearch scan`）相同的 JSON 信封，
+// 使前端的 types.ts 契约只有一个生产者。只读：不修改任何东西。
 func (a *App) Scan() (engine.ScanJSON, error) {
 	ctx, cancel := a.ctxOrTimeout()
 	defer cancel()
@@ -89,10 +82,9 @@ func (a *App) Scan() (engine.ScanJSON, error) {
 	return engine.ToScanJSON(res, time.Now()), nil
 }
 
-// Clean executes a cleanup. confirm MUST be true — it is the GUI equivalent of
-// `clean --yes`. Without it this returns a dry-run preview and deletes nothing,
-// structurally mirroring the CLI. The token is minted only from this explicit
-// parameter; the frontend cannot bypass it.
+// Clean 执行一次清理。confirm 必须为 true —— 它是 GUI 版的 `clean --yes`。
+// 没有它，本方法返回 dry-run 预览且不删除任何东西，在结构上对应 CLI。
+// 令牌只从这个显式参数铸造；前端无法绕过它。
 func (a *App) Clean(
 	confirm bool,
 	allowSensitive bool,
@@ -112,11 +104,10 @@ func (a *App) Clean(
 		confirmToken = "gui-confirmed"
 	}
 
-	// preview = !confirm. A dry-run (no confirm) must enumerate what WOULD
-	// happen, so it uses the read-only preview gate (no confirmation needed).
-	// A real run (confirm) goes through the full permission gates — without the
-	// token nothing deletes. This exactly mirrors the CLI: `plan`/dry-run pass
-	// preview=true, `clean --yes` passes preview=false.
+	// preview = !confirm。一次 dry-run（未 confirm）必须枚举出"本会"发生什么，
+	// 因此它使用只读的 preview 闸门（无需确认）。一次真实运行（confirm）走完整的
+	// 权限闸门 —— 没有令牌就什么都不删。这与 CLI 完全对应：`plan`/dry-run 传
+	// preview=true，`clean --yes` 传 preview=false。
 	cands, auth, err := engine.ScanAndAuthorize(
 		ctx, a.env, nil, 8, confirmToken, mode, allowSensitive,
 		!confirm, maxEntries, maxBytes,
@@ -142,9 +133,9 @@ func (a *App) Clean(
 		}, nil
 	}
 
-	// Refuse if the trash backend is unavailable — never fall back to hard
-	// delete (DESIGN.md §II). Hard-delete mode additionally requires the
-	// CapHardDelete capability, granted only when hardDelete && confirm.
+	// 回收站后端不可用时拒绝 —— 绝不回退到硬删除（DESIGN.md §II）。
+	// 硬删除模式额外需要 CapHardDelete capability，只在 hardDelete && confirm
+	// 时才会被授予。
 	if !a.trash.Available() {
 		return CleanResult{}, ErrTrashUnavailable
 	}
@@ -155,8 +146,8 @@ func (a *App) Clean(
 		return CleanResult{}, err
 	}
 
-	// Record for undo. History failures are non-fatal (deletion already
-	// happened); surface them via the result, not an error.
+	// 为 undo 记录。history 失败是非致命的（删除已经发生）；
+	// 通过结果而不是 error 把它呈现出来。
 	store, herr := history.Open(history.DefaultDir(a.env))
 	if herr == nil {
 		_ = store.Append(rep.Record)
@@ -174,8 +165,7 @@ func (a *App) Clean(
 	}, nil
 }
 
-// ErrTrashUnavailable is returned when the trash backend cannot operate. The
-// GUI must offer nothing rather than fall back to a hard delete.
+// ErrTrashUnavailable 在回收站后端无法工作时返回。GUI 必须什么都不提供，而不是回退到硬删除。
 var ErrTrashUnavailable = &trashUnavailableError{}
 
 type trashUnavailableError struct{}
@@ -184,7 +174,7 @@ func (*trashUnavailableError) Error() string {
 	return "trash backend unavailable on this platform; refusing to delete"
 }
 
-// CleanResult is the JSON the frontend renders after a clean (dry-run or real).
+// CleanResult 是前端在一次清理（dry-run 或真实）之后渲染的 JSON。
 type CleanResult struct {
 	DryRun    bool      `json:"dryRun"`
 	Note      string    `json:"note"`
@@ -199,7 +189,7 @@ type CleanResult struct {
 	Skipped   []SkipMsg `json:"skipped,omitempty"`
 }
 
-// SkipMsg is one refused item, for the report.
+// SkipMsg 是一个被拒绝的条目，用于报告。
 type SkipMsg struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
@@ -221,8 +211,8 @@ func skipMessages(skipped []policy.SkipReport) []SkipMsg {
 	return out
 }
 
-// HistoryRecord is one past cleanup, for the frontend's history view. It
-// mirrors the CLI's `history` JSON so both render the same facts.
+// HistoryRecord 是一次过去的清理，供前端的历史视图使用。它与 CLI 的 `history` JSON
+// 一致，因此两者渲染出相同的事实。
 type HistoryRecord struct {
 	ID           string `json:"id"`
 	At           string `json:"at"`
@@ -233,13 +223,13 @@ type HistoryRecord struct {
 	ReversibleAt string `json:"reversibleUntil"`
 }
 
-// HistoryResult is the history view's payload.
+// HistoryResult 是历史视图的载荷。
 type HistoryResult struct {
 	Records []HistoryRecord `json:"records"`
 	Count   int             `json:"count"`
 }
 
-// History lists past cleanups and whether each is still reversible. Read-only.
+// History 列出过去的清理，以及每一项是否仍可恢复。只读。
 func (a *App) History() (HistoryResult, error) {
 	store, err := history.Open(history.DefaultDir(a.env))
 	if err != nil {
@@ -269,9 +259,9 @@ func (a *App) History() (HistoryResult, error) {
 	return HistoryResult{Records: out, Count: len(out)}, nil
 }
 
-// Storage builds the storage-occupancy tree the treemap view renders. It runs
-// a read-only scan and aggregates the candidates by display-path segments.
-// Read-only: nothing is modified. Mirrors docs/STORAGE_MAP.md §2.
+// Storage 构建存储占用树，供 treemap 视图渲染。它执行一次只读扫描，
+// 并按 display-path 分段聚合候选项。只读：不修改任何东西。
+// 对应 docs/STORAGE_MAP.md §2。
 func (a *App) Storage() (engine.StorageNode, error) {
 	ctx, cancel := a.ctxOrTimeout()
 	defer cancel()

@@ -5,7 +5,7 @@
 
 ## Prerequisites
 
-- **Go 1.22+**
+- **Go 1.26+**
 - **Node + npm** (only for the M2 web/GUI work under `web/`)
 - macOS or Windows for platform backends; the pure core builds and tests
   anywhere (including Linux CI)

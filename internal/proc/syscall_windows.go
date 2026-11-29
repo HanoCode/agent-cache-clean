@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// sysProcAttrNoWindow returns attributes that suppress the console window.
+// sysProcAttrNoWindow 返回用于抑制控制台窗口的属性。
 func sysProcAttrNoWindow() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }

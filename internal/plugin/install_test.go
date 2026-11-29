@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// buildTarball packs dir into a .tar.gz and returns its bytes plus the hex
-// sha512 of those bytes (what a market listing would pin).
+// buildTarball 把 dir 打包成一个 .tar.gz，并返回其字节以及这些字节的 hex
+// sha512（市场列表会固定它）。
 func buildTarball(t *testing.T, srcDir string) ([]byte, string) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -64,8 +64,7 @@ func buildTarball(t *testing.T, srcDir string) ([]byte, string) {
 	return b, hex.EncodeToString(sum[:])
 }
 
-// writeTarballPkg creates a single-root tarball of a declarative package named
-// <id>, returning bytes + pinned sha512.
+// writeTarballPkg 创建一个名为 <id> 的声明式包的单根 tarball，返回字节 + 固定的 sha512。
 func writeTarballPkg(t *testing.T, id string) ([]byte, string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "src")
@@ -74,7 +73,7 @@ func writeTarballPkg(t *testing.T, id string) ([]byte, string) {
 	return buildTarball(t, root)
 }
 
-// TestInstall_LocalDeclarative is the happy path for a local (no-network) install.
+// TestInstall_LocalDeclarative 是本地（无网络）安装的 happy path。
 func TestInstall_LocalDeclarative(t *testing.T) {
 	env := fakeEnvWithPluginDir(t)
 	st := mustStore(t, t.TempDir())
@@ -89,7 +88,7 @@ func TestInstall_LocalDeclarative(t *testing.T) {
 	if e.ID != "demopkg" || e.Kind != KindDeclarative || !e.Enabled {
 		t.Fatalf("unexpected entry %+v", e)
 	}
-	// Installed under PluginDir, not referenced in place.
+	// 安装在 PluginDir 之下，而不是就地引用。
 	if filepath.Dir(e.InstallPath) != PluginDir(env) {
 		t.Fatalf("install path %q not under plugin dir", e.InstallPath)
 	}
@@ -98,12 +97,12 @@ func TestInstall_LocalDeclarative(t *testing.T) {
 	}
 }
 
-// TestInstall_TarballIntegrity verifies a tampered artifact is REFUSED and a
-// good one is accepted, via a local httptest server (no real network).
+// TestInstall_TarballIntegrity 通过本地 httptest 服务器（无真实网络）验证一个
+// 被篡改的工件会被 REFUSED，而一个完好的会被接受。
 func TestInstall_TarballIntegrity(t *testing.T) {
 	good, wantSha := writeTarballPkg(t, "tpkg")
 
-	// Tamper: flip a byte so the sha512 no longer matches.
+	// 篡改：翻转一个字节，使 sha512 不再匹配。
 	tampered := append([]byte(nil), good...)
 	tampered[len(tampered)-1] ^= 0xFF
 
@@ -141,8 +140,8 @@ func TestInstall_TarballIntegrity(t *testing.T) {
 	})
 }
 
-// TestUntarHardening covers the tar-member refusals. Each malicious tarball must
-// be refused and must leave no partial extraction behind.
+// TestUntarHardening 覆盖 tar 成员的拒绝。每个恶意 tarball 都必须被拒绝，
+// 且必须不留任何部分解包。
 func TestUntarHardening(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -231,9 +230,8 @@ func packMembers(t *testing.T, entries []tarEntry) []byte {
 	return buf.Bytes()
 }
 
-// serveBytes serves b from a local httptest server and returns its URL. This is
-// how the installer's networked path is tested WITHOUT ever reaching the real
-// network (a test never reaches the network).
+// serveBytes 从本地 httptest 服务器服务 b 并返回其 URL。这就是安装器的网络路径如何在
+// 绝不触达真实网络的情况下被测试（一个测试绝不会触达网络）。
 func serveBytes(t *testing.T, b []byte) string {
 	t.Helper()
 	srv := newTestServer(b)
@@ -241,7 +239,7 @@ func serveBytes(t *testing.T, b []byte) string {
 	return srv.URL
 }
 
-// newTestServer serves b verbatim for every GET request.
+// newTestServer 对每个 GET 请求原样服务 b。
 func newTestServer(b []byte) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -249,7 +247,7 @@ func newTestServer(b []byte) *httptest.Server {
 	}))
 }
 
-// verifySha512 is unit-tested directly for the constant-time compare.
+// verifySha512 的恒定时间比较被直接单元测试。
 func TestVerifySha512(t *testing.T) {
 	b := []byte("hello")
 	sum := sha512.Sum512(b)
@@ -265,7 +263,7 @@ func TestVerifySha512(t *testing.T) {
 	}
 }
 
-// TestVersionLess checks the update checker's segment-wise comparison.
+// TestVersionLess 检查更新检查器的分段比较。
 func TestVersionLess(t *testing.T) {
 	if !versionLess("0.1.0", "0.2.0") {
 		t.Fatal("0.1.0 < 0.2.0")
@@ -278,8 +276,7 @@ func TestVersionLess(t *testing.T) {
 	}
 }
 
-// TestMarket_BuiltinFallback checks the embedded market always parses and can
-// resolve the demo listing.
+// TestMarket_BuiltinFallback 检查内嵌市场总能解析并能解析出 demo 列表。
 func TestMarket_BuiltinFallback(t *testing.T) {
 	idx := LoadBuiltinMarket()
 	l, ok := idx.Get("demo-agent")
@@ -291,11 +288,11 @@ func TestMarket_BuiltinFallback(t *testing.T) {
 	}
 }
 
-// TestPendingUpdates checks version comparison against the builtin market.
+// TestPendingUpdates 对照内建市场检查版本比较。
 func TestPendingUpdates(t *testing.T) {
 	env := fakeEnvWithPluginDir(t)
 	st := mustStore(t, t.TempDir())
-	// An installed demo-agent at an OLDER version than the builtin market's.
+	// 一个版本比内建市场更 OLD 的已安装 demo-agent。
 	st.Add(Entry{ID: "demo-agent", Name: "Demo Agent", Version: "0.0.1", Kind: KindDeclarative, Enabled: true})
 	in := &Installer{Env: env, Store: st}
 	pending, err := in.PendingUpdates(context.Background(), "")

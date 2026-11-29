@@ -15,24 +15,24 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 )
 
-// DeclarativeFile is the on-disk schema for agents.d/*.yaml|json.
-// One file may define one agent (kind: Agent) or a list (kind: AgentList).
+// DeclarativeFile 是 agents.d/*.yaml|json 的磁盘 schema。
+// 一个文件可以定义一个 agent (kind: Agent) 或一个列表 (kind: AgentList)。
 type DeclarativeFile struct {
 	APIVersion string          `yaml:"apiVersion" json:"apiVersion"`
 	Kind       string          `yaml:"kind" json:"kind"`
 	Metadata   DeclarativeMeta `yaml:"metadata" json:"metadata"`
 	Spec       DeclarativeSpec `yaml:"spec" json:"spec"`
-	// For kind: AgentList
+	// 对 kind: AgentList
 	Items []DeclarativeItem `yaml:"items,omitempty" json:"items,omitempty"`
 }
 
-// DeclarativeItem is one agent inside an AgentList.
+// DeclarativeItem 是 AgentList 中的一个 agent。
 type DeclarativeItem struct {
 	Metadata DeclarativeMeta `yaml:"metadata" json:"metadata"`
 	Spec     DeclarativeSpec `yaml:"spec" json:"spec"`
 }
 
-// DeclarativeMeta identifies the agent.
+// DeclarativeMeta 标识 agent。
 type DeclarativeMeta struct {
 	ID         string              `yaml:"id" json:"id"`
 	Name       string              `yaml:"name" json:"name"`
@@ -42,13 +42,13 @@ type DeclarativeMeta struct {
 	DesktopApp map[string][]string `yaml:"desktopApp,omitempty" json:"desktopApp,omitempty"`
 }
 
-// DeclarativeSpec holds components and protected entries.
+// DeclarativeSpec 持有 components 和 protected 条目。
 type DeclarativeSpec struct {
 	Components []DeclarativeComponent `yaml:"components" json:"components"`
 	Protected  []string               `yaml:"protected,omitempty" json:"protected,omitempty"`
 }
 
-// DeclarativeComponent maps to domain.Component.
+// DeclarativeComponent 对应 domain.Component。
 type DeclarativeComponent struct {
 	ID      string              `yaml:"id" json:"id"`
 	Label   string              `yaml:"label" json:"label"`
@@ -56,7 +56,7 @@ type DeclarativeComponent struct {
 	Targets []DeclarativeTarget `yaml:"targets" json:"targets"`
 }
 
-// DeclarativeTarget maps to domain.Target.
+// DeclarativeTarget 对应 domain.Target。
 type DeclarativeTarget struct {
 	ID          string `yaml:"id" json:"id"`
 	RelPath     string `yaml:"relPath" json:"relPath"`
@@ -69,9 +69,8 @@ type DeclarativeTarget struct {
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-// LoadFile reads and validates one declarative plugin file. It returns the
-// compiled plugin, or an error describing why the file was rejected. The
-// error is safe to show to the user/CLI.
+// LoadFile 读取并验证一个声明式插件文件。它返回编译后的插件，
+// 或一个描述该文件为何被拒绝的错误。该错误可以安全地展示给用户/CLI。
 func LoadFile(path string) (Plugin, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -103,9 +102,8 @@ func LoadFile(path string) (Plugin, error) {
 	return &staticPlugin{manifest: manifest, agents: agents}, nil
 }
 
-// decodeDeclarative unmarshals one declarative file (by extension) and checks
-// its apiVersion. It is shared by LoadFile and the native host, so both accept
-// the same bytes and enforce the same version gate.
+// decodeDeclarative 解析一个声明式文件（按扩展名）并检查其 apiVersion。
+// 它被 LoadFile 和原生宿主共享，因此两者接受相同的字节并强制同一版本门。
 func decodeDeclarative(b []byte, path string, df *DeclarativeFile) error {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json":
@@ -126,8 +124,8 @@ func decodeDeclarative(b []byte, path string, df *DeclarativeFile) error {
 	return nil
 }
 
-// declarativeItems normalizes a declarative file into the list of agent items
-// it defines (kind: Agent => one, kind: AgentList => many).
+// declarativeItems 把一个声明式文件规范化为它定义的 agent 项列表
+// (kind: Agent => 一个，kind: AgentList => 多个)。
 func declarativeItems(df *DeclarativeFile) ([]DeclarativeItem, error) {
 	switch df.Kind {
 	case "Agent":
@@ -139,13 +137,10 @@ func declarativeItems(df *DeclarativeFile) ([]DeclarativeItem, error) {
 	}
 }
 
-// CompileItems validates and compiles a list of declarative agent items into
-// domain.Agents. This is the single tighten-only gate: it is used by LoadFile
-// (agents.d and declarative plugins) AND by the native host, so an agent
-// definition contributed by an executable plugin passes literally the same
-// validation as one written by hand. A native plugin that returns bytes trying
-// to downgrade a protected path to safe is refused here, exactly as if a human
-// had written it.
+// CompileItems 验证并编译一个声明式 agent 项列表为 domain.Agents。这是唯一的 tighten-only 门：
+// 它被 LoadFile（agents.d 和声明式插件）以及原生宿主使用，因此一个可执行插件提供的
+// agent 定义所通过的验证，与人手写的字面相同。原生插件若返回试图把受保护路径
+// 降级为 safe 的字节，会在这里被拒绝，完全如同人手写的一样。
 func CompileItems(items []DeclarativeItem) ([]domain.Agent, error) {
 	if len(items) == 0 {
 		return nil, fmt.Errorf("no agents defined")
@@ -166,11 +161,9 @@ func CompileItems(items []DeclarativeItem) ([]domain.Agent, error) {
 	return agents, nil
 }
 
-// CompileDeclarativeBytes validates and compiles raw declarative-file bytes
-// (YAML or JSON, chosen by ext). The native host calls this on the bytes an
-// executable plugin returns over the protocol, routing them through the same
-// apiVersion/kind/per-field checks as a file on disk. ext is ".yaml"/".yml"/
-// ".json"; name is used only in error text.
+// CompileDeclarativeBytes 验证并编译原始声明式文件字节 (YAML 或 JSON，由 ext 决定)。
+// 原生宿主对一个可执行插件通过协议返回的字节调用它，把它们路由到与磁盘文件相同的
+// apiVersion/kind/逐字段检查。ext 是 ".yaml"/".yml"/".json"；name 只用于错误文本。
 func CompileDeclarativeBytes(b []byte, ext, name string) ([]domain.Agent, error) {
 	var df DeclarativeFile
 	if err := decodeDeclarative(b, name+ext, &df); err != nil {
@@ -183,9 +176,8 @@ func CompileDeclarativeBytes(b []byte, ext, name string) ([]domain.Agent, error)
 	return CompileItems(items)
 }
 
-// LoadDir loads all *.yaml/*.yml/*.json files from dir in lexical order.
-// Invalid files are reported as failed Status entries but do not stop other
-// files from loading. Missing dir is not an error.
+// LoadDir 按字典序从 dir 加载所有 *.yaml/*.yml/*.json 文件。
+// 无效文件被报告为 failed Status 条目，但不阻止其它文件加载。目录缺失不是错误。
 func LoadDir(dir string) ([]Plugin, []Status) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -251,7 +243,7 @@ func compileAgent(it DeclarativeItem) (domain.Agent, error) {
 		Bin:   m.Bin,
 	}
 	if len(m.DesktopApp) > 0 {
-		// Declarative format: {darwin:[...], windows:[...]} best-effort mapping.
+		// 声明式格式：{darwin:[...], windows:[...]} 尽力而为的映射。
 		if v := m.DesktopApp["darwin"]; len(v) > 0 {
 			ag.Desktop.MacApp = v[0]
 		}
@@ -316,7 +308,7 @@ func compileAgent(it DeclarativeItem) (domain.Agent, error) {
 
 func validateRelHome(home string) error {
 	if strings.HasPrefix(home, "~") || strings.HasPrefix(home, "%") {
-		return nil // resolved by paths.Resolve
+		return nil // 由 paths.Resolve 解析
 	}
 	if filepath.IsAbs(home) {
 		return fmt.Errorf("absolute paths not allowed in declarative plugins (use ~ or %%ENV%%)")

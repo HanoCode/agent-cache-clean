@@ -1,17 +1,14 @@
-// Package pluginsdk is the Go library a native SenseScrub plugin imports to
-// speak the plugin protocol.
+// Package pluginsdk 是原生 SenseScrub 插件导入的 Go 库，用于遵循插件协议。
 //
-// It is deliberately stdlib-only and imports NO internal/* package, so an
-// external plugin author can build against it without the SenseScrub module.
-// A native plugin is an ordinary program whose main() calls Serve with a
-// Handler; the SDK reads requests from stdin and writes replies to stdout
-// (one JSON object per line) until stdin closes.
+// 它刻意只依赖标准库，不导入任何 internal/* 包，因此外部插件作者无需
+// SenseScrub 模块即可基于它构建。原生插件是一个普通程序，其 main() 会以一个
+// Handler 调用 Serve；SDK 从 stdin 读取请求并向 stdout 写出回复（每行一个
+// JSON 对象），直到 stdin 关闭。
 //
-// THE HARD BOUNDARY, restated for plugin authors: the SDK exposes no method —
-// and the host accepts no request — that deletes, writes, or modifies a file.
-// A plugin contributes DATA (agent definitions, detection signals, read-only
-// annotations) and nothing more. Deletion remains exclusively the host's
-// policy->clean path. See plugins.md ("Safety model").
+// 这里再次向插件作者重申那条硬边界：SDK 不暴露任何删除、写入或修改文件的
+// 方法，宿主也不会接受这类请求。插件只贡献数据（agent 定义、检测信号、只读
+// 注解），仅此而已。删除始终是宿主的 policy->clean 路径独占的职责。参见
+// plugins.md（"Safety model"）。
 package pluginsdk
 
 import (
@@ -21,12 +18,11 @@ import (
 	"os"
 )
 
-// Protocol is the native protocol version this SDK speaks. The host sends its
-// version in initialize; a plugin that can't serve it returns an error from
-// Init.
+// Protocol 是本 SDK 所遵循的原生协议版本。宿主会在 initialize 中发送其版本；
+// 无法支持该版本的插件应从 Init 返回错误。
 const Protocol = 1
 
-// InitParams mirrors the host's initialize payload.
+// InitParams 对应宿主 initialize 载荷的结构。
 type InitParams struct {
 	Protocol int    `json:"protocol"`
 	PluginID string `json:"pluginId"`
@@ -36,35 +32,34 @@ type InitParams struct {
 	FakeRoot string `json:"fakeRoot,omitempty"`
 }
 
-// AgentFile is one declarative-file payload the plugin returns from Agents. The
-// host compiles it through the SAME validator as a hand-written agents.d file,
-// so it must be a sensesearch/v1 Agent or AgentList document (YAML or JSON).
+// AgentFile 是插件从 Agents 返回的一份数据文件载荷。宿主会用与手写 agents.d
+// 文件完全相同的校验器来编译它，因此它必须是一份 sensesearch/v1 的 Agent 或
+// AgentList 文档（YAML 或 JSON）。
 type AgentFile struct {
-	// Name is used only in error text (e.g. "builtin.yaml").
+	// Name 仅用于错误文本（例如 "builtin.yaml"）。
 	Name string `json:"name"`
-	// YAML is the sensesearch/v1 document bytes.
+	// YAML 是 sensesearch/v1 文档的字节内容。
 	YAML string `json:"yaml"`
 }
 
-// Handler is the plugin's behavior. Every method is optional: an unimplemented
-// one returns ErrUnsupported and the host treats that capability as absent.
+// Handler 是插件对外表现的行为。每个方法都是可选的：未实现的方法返回
+// ErrUnsupported，宿主会将该能力视为缺失。
 type Handler interface {
-	// Init reports whether the plugin supports the host's protocol version.
+	// Init 报告插件是否支持宿主的协议版本。
 	Init(InitParams) error
-	// Agents returns the declarative files this plugin contributes. Only called
-	// when the plugin declares the "agents" capability.
+	// Agents 返回本插件贡献的数据文件。仅当插件声明了 "agents" 能力时才会被调用。
 	Agents() ([]AgentFile, error)
 }
 
-// ErrUnsupported marks a method the plugin does not implement. The host maps it
-// to a protocol error for that capability, not a fatal failure.
+// ErrUnsupported 表示插件未实现某个方法。宿主会将其映射为该能力对应的协议
+// 错误，而非致命失败。
 var ErrUnsupported = errUnsupported{}
 
 type errUnsupported struct{}
 
 func (errUnsupported) Error() string { return "method not supported by this plugin" }
 
-// request/response mirror the wire format.
+// request/response 对应线上传输格式。
 type request struct {
 	ID     int             `json:"id"`
 	Method string          `json:"method"`
@@ -77,12 +72,12 @@ type response struct {
 	Error  string          `json:"error,omitempty"`
 }
 
-// Serve runs the plugin: it reads requests from in and writes replies to out,
-// one JSON object per line, until in reaches EOF. Pass os.Stdin/os.Stdout (the
-// default via Serve(h)) unless testing. It blocks until stdin closes.
+// Serve 运行插件：从 in 读取请求并向 out 写出回复，每行一个 JSON 对象，直到
+// in 到达 EOF。除非在测试中，否则应传入 os.Stdin/os.Stdout（Serve(h) 的默认
+// 行为）。它会阻塞直到 stdin 关闭。
 //
-// Requests are handled strictly one at a time (lock step), matching the host's
-// expectations and keeping the plugin concurrency-free.
+// 请求严格按一次一个（lock step）的方式处理，以符合宿主的预期，并让插件保持
+// 无并发。
 func Serve(h Handler) error { return serve(h, os.Stdin, os.Stdout) }
 
 func serve(h Handler, in io.Reader, out io.Writer) error {

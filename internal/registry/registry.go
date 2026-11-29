@@ -1,9 +1,8 @@
-// Package registry holds the built-in agent definitions and resolves which
-// agents are installed on this machine.
+// Package registry 保存内置的 agent 定义，并解析本机上安装了哪些 agent。
 //
-// It follows magpie's "data struct + per-agent constructor + Detected()"
-// pattern. Detection is the conjunction of: does the agent's home exist,
-// and/or is its binary on PATH, and/or is its desktop app present.
+// 它遵循 magpie 的 "数据结构 + 每个 agent 的构造函数 + Detected()"
+// 模式。检测是以下条件的合取：agent 的 home 目录是否存在，和/或其二进制
+// 是否在 PATH 上，和/或其桌面应用是否存在。
 package registry
 
 import (
@@ -14,26 +13,25 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 )
 
-// Agent is the registry's view of a domain.Agent plus the resolved absolute
-// home. Resolution is done once, here, so callers never re-expand "~".
+// Agent 是 registry 对 domain.Agent 的视图，外加解析好的绝对 home 路径。
+// 解析只在这里做一次，这样调用方就无需再展开 "~"。
 type Agent struct {
 	domain.Agent
-	AbsHome string // absolute resolved home; "" if home is not set
+	AbsHome string // 解析后的绝对 home 路径；未设置 home 时为 ""
 }
 
-// Registry is a set of built-in agents. It is immutable after construction
-// and safe for concurrent use.
+// Registry 是一组内置 agent 的集合。它在构造完成后不可变，且可安全地并发使用。
 type Registry struct {
 	agents []*Agent
 	byID   map[string]*Agent
 }
 
-// Builtins returns the built-in agent set, with homes resolved against env.
+// Builtins 返回内置的 agent 集合，其 home 目录根据 env 解析。
 //
-// The cache topology encoded here is grounded in a real macOS disk sample
-// (see ARCHITECTURE.md appendix A). Each agent lists only components that
-// are genuinely cleanable or genuinely worth surfacing — protected config
-// and credential files are named in Protected so they are never offered.
+// 这里编码的缓存拓扑基于一份真实的 macOS 磁盘样本
+// （见 ARCHITECTURE.md 附录 A）。每个 agent 只列出真正可清理或真正值得
+// 呈现的组件 —— 受保护的配置和凭据文件在 Protected 中命名，因此绝不会被
+// 提供清理。
 func Builtins(env paths.Env) *Registry {
 	var defs []domain.Agent
 	defs = append(defs, claudeDef())
@@ -42,8 +40,8 @@ func Builtins(env paths.Env) *Registry {
 	defs = append(defs, geminiDef())
 	defs = append(defs, copilotDef())
 	defs = append(defs, opencodeDef())
-	// System-level subsystems are modeled as agents so they flow through
-	// the same scan/plan/clean pipeline (see ARCHITECTURE.md §6.3).
+	// 系统级子系统被建模为 agent，从而流经同一套 scan/plan/clean
+	// 流水线（见 ARCHITECTURE.md §6.3）。
 	defs = append(defs, mcpDef())
 	defs = append(defs, codegraphDef())
 	defs = append(defs, depCacheDef())
@@ -61,15 +59,14 @@ func Builtins(env paths.Env) *Registry {
 	return &Registry{agents: agents, byID: byID}
 }
 
-// All returns every built-in agent in display order.
+// All 返回显示顺序中的每一个内置 agent。
 func (r *Registry) All() []*Agent { return r.agents }
 
-// Agents is an alias for All, provided for plugin.Registry compatibility.
+// Agents 是 All 的别名，为兼容 plugin.Registry 而提供。
 func (r *Registry) Agents() []*Agent { return r.agents }
 
-// NewFromAgents builds a Registry from an already-resolved agent slice.
-// Used by the plugin system to assemble merged definitions. The caller
-// is responsible for setting AbsHome on each agent.
+// NewFromAgents 从一个已解析好的 agent 切片构建 Registry。
+// 插件系统用它来组装合并后的定义。调用方负责为每个 agent 设置 AbsHome。
 func NewFromAgents(agents []*Agent) *Registry {
 	byID := make(map[string]*Agent, len(agents))
 	for _, a := range agents {
@@ -78,7 +75,7 @@ func NewFromAgents(agents []*Agent) *Registry {
 	return &Registry{agents: agents, byID: byID}
 }
 
-// Find resolves an agent by ID or alias.
+// Find 按 ID 或别名解析一个 agent。
 func (r *Registry) Find(idOrAlias string) (*Agent, bool) {
 	if a, ok := r.byID[idOrAlias]; ok {
 		return a, true
@@ -93,8 +90,8 @@ func (r *Registry) Find(idOrAlias string) (*Agent, bool) {
 	return nil, false
 }
 
-// Detected reports whether an agent is installed: its home directory
-// exists, or its binary is on PATH, or its desktop app is installed.
+// Detected 报告某个 agent 是否已安装：其 home 目录存在，或其二进制在
+// PATH 上，或其桌面应用已安装。
 func (a *Agent) Detected(env paths.Env) bool {
 	if a.AbsHome != "" {
 		if fi, err := os.Stat(a.AbsHome); err == nil && fi.IsDir() {
@@ -107,7 +104,7 @@ func (a *Agent) Detected(env paths.Env) bool {
 	return desktopAppPresent(env, a.Desktop)
 }
 
-// Detected returns the agents that appear installed, in display order.
+// Detected 返回看起来已安装的 agent，按显示顺序排列。
 func (r *Registry) Detected(env paths.Env) []*Agent {
 	var out []*Agent
 	for _, a := range r.agents {
@@ -156,7 +153,7 @@ func desktopAppPresent(env paths.Env, spec domain.DesktopAppSpec) bool {
 	return false
 }
 
-// ---- per-agent definitions -----------------------------------------------
+// ---- 每个 agent 的定义 ---------------------------------------------------
 
 func claudeDef() domain.Agent {
 	return domain.Agent{
@@ -315,9 +312,9 @@ func copilotDef() domain.Agent {
 	}
 }
 
-// opencode is modeled as an agent whose absence still surfaces a leftover
-// home — the "orphan directory" case (ARCHITECTURE.md §3A). The scanner
-// marks it an orphan when the home exists but the binary does not.
+// opencode 被建模为一个 agent：即便它已不存在，其遗留的 home 目录仍会被
+// 呈现出来 —— 即"孤儿目录"情形（ARCHITECTURE.md §3A）。当 home 存在但
+// 二进制不存在时，扫描器将其标记为 orphan。
 func opencodeDef() domain.Agent {
 	return domain.Agent{
 		ID: "opencode", Name: "OpenCode", Icon: "Oc", Color: "#e8954a",
@@ -337,9 +334,9 @@ func opencodeDef() domain.Agent {
 	}
 }
 
-// mcp models the cross-agent MCP subsystem: the npx/uv temp packages that
-// MCP servers pull at startup. Shared by multiple agents, so deleting it
-// makes those servers re-download on next start.
+// mcp 建模跨 agent 的 MCP 子系统：MCP server 在启动时拉取的 npx/uv
+// 临时包。它被多个 agent 共享，因此删除它会让这些 server 在下次启动时
+// 重新下载。
 func mcpDef() domain.Agent {
 	return domain.Agent{
 		ID: "mcp", Name: "MCP 依赖缓存", Icon: "M", Color: "#007aff",
@@ -372,9 +369,9 @@ func codegraphDef() domain.Agent {
 	}
 }
 
-// depCache models the shared dependency-tool caches. These are the largest
-// reclaimable pool but are guarded: an agent's MCP may reuse them, so the
-// tagger raises reuse-based risk (ARCHITECTURE.md §6.3).
+// depCache 建模共享的依赖工具缓存。它们是最大的可回收池，但受到保护：
+// 某个 agent 的 MCP 可能复用它们，因此打标器会基于复用情况上调风险
+// （ARCHITECTURE.md §6.3）。
 func depCacheDef() domain.Agent {
 	return domain.Agent{
 		ID: "depcache", Name: "依赖工具缓存", Icon: "D", Color: "#9aa0a6",

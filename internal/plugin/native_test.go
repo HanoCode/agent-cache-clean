@@ -11,9 +11,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 )
 
-// buildDemoNative compiles ./plugins/demo-native-src for the HOST platform into
-// bin, for the protocol round-trip test. It is skipped when the source tree
-// isn't present (e.g. a stripped-down export), so the suite still runs elsewhere.
+// buildDemoNative 把 ./plugins/demo-native-src 为 HOST 平台编译进 bin，用于协议
+// 的往返测试。当源码树不存在时（例如精简导出），它会被跳过，使套件仍在别处运行。
 func buildDemoNative(t *testing.T, bin string) {
 	t.Helper()
 	src, absErr := filepath.Abs("../../plugins/demo-native-src")
@@ -30,12 +29,10 @@ func buildDemoNative(t *testing.T, bin string) {
 	}
 }
 
-// TestNativePlugin_RPCAgents is the end-to-end native protocol test: it builds
-// the demo-native binary for the host platform, runs it as a real subprocess,
-// calls Agents(), and asserts the agent it returns over the protocol appears —
-// proving the RPC path (initialize -> agents -> compile-through-shared-validator)
-// works end to end. "Whatever a test starts ends when it does": the subprocess is
-// closed in a defer.
+// TestNativePlugin_RPCAgents 是端到端的原生协议测试：它为 host 平台构建 demo-native
+// 二进制，把它作为真实子进程运行，调用 Agents()，并断言它通过协议返回的 agent 出现 ——
+// 证明 RPC 路径 (initialize -> agents -> compile-through-shared-validator)
+// 端到端地工作。"无论测试启动什么，都在它结束时结束"：子进程在 defer 中被关闭。
 func TestNativePlugin_RPCAgents(t *testing.T) {
 	env := pkgTestEnv(t, t.TempDir())
 	env.OS = runtime.GOOS
@@ -93,10 +90,9 @@ entry:
 	}
 }
 
-// TestNativePlugin_SymlinkEntryRefused proves the launch guard: a native entry
-// that is a symlink is refused (a symlinked entry would let a plugin swap its
-// binary after install). LoadPackage refuses it outright; if it ever passed, the
-// per-launch regular-file check must catch it.
+// TestNativePlugin_SymlinkEntryRefused 证明启动守卫：一个符号链接的原生入口会被拒绝
+// （一个符号链接的入口会让插件在安装后替换它的二进制）。LoadPackage 直接拒绝它；
+// 如果它曾经通过，每次启动的常规文件检查必须抓住它。
 func TestNativePlugin_SymlinkEntryRefused(t *testing.T) {
 	env := pkgTestEnv(t, t.TempDir())
 	env.OS = "linux"
@@ -132,10 +128,8 @@ entry:
 	}
 }
 
-// TestNativeAgents_PassSharedValidator is the load-bearing safety property: the
-// same gate that validates a hand-written agents.d file compiles a native
-// plugin's returned bytes, so a protected target stays protected regardless of
-// how the bytes arrived.
+// TestNativeAgents_PassSharedValidator 是承重的安全属性：与人手写 agents.d 文件相同的
+// 那道门会编译一个原生插件的返回字节，因此受保护目标无论字节如何到达都保持受保护。
 func TestNativeAgents_PassSharedValidator(t *testing.T) {
 	b := []byte(`apiVersion: sensesearch/v1
 kind: Agent
@@ -164,9 +158,9 @@ spec:
 	}
 }
 
-// TestNoNetworkOutsideFetch is the egress guard: no package in the scan/clean/
-// policy/safety/plugin layers may import net/http. Only internal/netfetch touches
-// the network, and it is called only from the explicit install/update/market path.
+// TestNoNetworkOutsideFetch 是出口守卫：scan/clean/policy/safety/plugin 各层中的任何包
+// 都不能 import net/http。只有 internal/netfetch 触碰网络，且它只在显式的
+// install/update/market 路径中被调用。
 func TestNoNetworkOutsideFetch(t *testing.T) {
 	for _, dir := range []string{"../scan", "../clean", "../policy", "../safety", "../plugin"} {
 		imports, err := packageImports(dir)
@@ -181,11 +175,9 @@ func TestNoNetworkOutsideFetch(t *testing.T) {
 	}
 }
 
-// packageImports returns the import paths declared in a package's NON-TEST .go
-// files. Test files are excluded on purpose: a _test.go may use
-// net/http/httptest (we do, to avoid the real network) without that counting as
-// production egress. This is the enforcement of "only internal/netfetch touches
-// the network."
+// packageImports 返回一个包的 NON-TEST .go 文件中声明的 import 路径。测试文件刻意被排除：
+// 一个 _test.go 可以使用 net/http/httptest（我们正是如此，以避免真实网络）而不算
+// 生产出口。这是"只有 internal/netfetch 触碰网络"的强制执行。
 func packageImports(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -197,8 +189,7 @@ func packageImports(dir string) ([]string, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
 			continue
 		}
-		// _test.go files may legitimately use net/http/httptest; production egress
-		// is what this guard protects, so skip test files.
+		// _test.go 文件可以合法地使用 net/http/httptest；出口守卫保护的是生产出口，因此跳过测试文件。
 		if strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
@@ -216,7 +207,7 @@ func packageImports(dir string) ([]string, error) {
 	return out, nil
 }
 
-// scanImports extracts the string literals inside import ( ... ) blocks.
+// scanImports 提取 import ( ... ) 块中的字符串字面量。
 func scanImports(src string) []string {
 	var out []string
 	i := 0
@@ -226,7 +217,7 @@ func scanImports(src string) []string {
 			return out
 		}
 		j += i
-		// find the block or single-import line
+		// 找到块或单一 import 行
 		if k := strings.Index(src[j:], "("); k >= 0 && strings.Index(src[j:], "\n") > k {
 			start := j + k + 1
 			end := strings.Index(src[start:], ")")

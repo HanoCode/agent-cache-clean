@@ -1,0 +1,24 @@
+apiVersion: sensesearch-plugin/v1
+kind: native
+id: demo-native
+name: Demo Native
+version: 0.1.0
+summary: "A native plugin: contributes one fictional agent ('demonative') over the stdio JSON-RPC protocol. No deletion authority."
+author: SenseScrub
+license: MIT
+# A native plugin runs a per-platform executable in an isolated subprocess and
+# speaks the stdio JSON-RPC protocol. The ONLY capability it declares here is
+# "agents": it contributes agent definitions, which the host compiles through
+# the SAME validator as a hand-written agents.d file (tighten-only). It has no
+# way to delete or modify a file.
+capabilities:
+  - agents
+entry:
+  darwin_arm64: bin/darwin_arm64/agent
+  darwin_amd64: bin/darwin_amd64/agent
+  linux_amd64: bin/linux_amd64/agent
+  windows_amd64: bin/windows_amd64/agent.exe
+# A native plugin may also ship on-disk declarative agents (compiled without
+# launching the binary). This demo ships none — its agent comes over the
+# protocol to prove the RPC path end-to-end.
+# agents: []

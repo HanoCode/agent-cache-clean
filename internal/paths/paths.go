@@ -1,10 +1,9 @@
-// Package paths resolves agent homes and system directories across macOS
-// and Windows, and expands the "~"-prefixed relative paths used in rules.
+// Package paths 在 macOS 与 Windows 上解析 agent 主目录和系统目录，
+// 并展开规则中使用的以 "~" 开头的相对路径。
 //
-// The design follows the "two-list" pattern proven by cleanzo and cx-clear:
-// rule authors write POSIX-style paths ("/"-separated, "~" for home), and
-// this package converts them to the host OS's native separators and anchors
-// them to the correct per-OS base directory.
+// 设计遵循 cleanzo 与 cx-clear 已验证的"two-list"模式：
+// 规则作者写 POSIX 风格的路径（"/" 分隔，"~" 表示主目录），本包把它们转换为
+// host OS 的原生分隔符，并锚定到正确的按 OS 基目录。
 package paths
 
 import (
@@ -14,38 +13,35 @@ import (
 	"strings"
 )
 
-// Env abstracts the process environment so tests can inject HOME /
-// USERPROFILE / XDG dirs without touching the real machine. Production code
-// uses OS.
+// Env 抽象进程环境，使测试可以注入 HOME / USERPROFILE / XDG 目录而不触碰真实机器。
+// 生产代码使用 OS。
 type Env struct {
 	Home string
 
-	// OS is "darwin", "windows", or "linux". Tests may override it.
+	// OS 是 "darwin"、"windows" 或 "linux"。测试可以覆盖它。
 	OS string
 
-	// Getenv reads an environment variable.
+	// Getenv 读取一个环境变量。
 	Getenv func(string) string
 }
 
-// OS returns the production Env bound to the real user and environment.
+// OS 返回绑定真实用户与环境的生产 Env。
 //
-// FAKE_ROOT, when set, redirects the home anchor to that directory so a scan
-// runs entirely inside a fixture tree and can never touch real data. This is
-// the zero-risk testing pattern proven by 390's AICLEAN_FAKE_ROOT: the whole
-// engine is exercised against known bytes with no possibility of collateral
-// damage.
+// FAKE_ROOT 在被设置时，把主目录锚点重定向到该目录，使一次扫描完全在 fixture
+// 树内运行，绝不可能触碰真实数据。这是 390 的 AICLEAN_FAKE_ROOT 证明过的零风险
+// 测试模式：整个 engine 针对已知字节运行，没有任何附带损害的可能。
 func OS() Env {
 	if fake := os.Getenv("FAKE_ROOT"); fake != "" {
 		return Env{
 			Home:   fake,
 			OS:     runtime.GOOS,
-			Getenv: func(string) string { return "" }, // ignore real XDG/APPDATA
+			Getenv: func(string) string { return "" }, // 忽略真实 XDG/APPDATA
 		}
 	}
 	var home string
 	if runtime.GOOS == "windows" {
-		// cx-clear's lesson: USERPROFILE is more reliable than user.home /
-		// os.UserHomeDir on Windows.
+		// cx-clear 的教训：在 Windows 上 USERPROFILE 比 user.home /
+		// os.UserHomeDir 更可靠。
 		home = os.Getenv("USERPROFILE")
 		if home == "" {
 			home = os.Getenv("HOMEDRIVE") + os.Getenv("HOMEPATH")
@@ -60,13 +56,13 @@ func OS() Env {
 	}
 }
 
-// IsWindows reports whether this Env targets Windows.
+// IsWindows 报告这个 Env 是否面向 Windows。
 func (e Env) IsWindows() bool { return e.OS == "windows" }
 
-// Config returns the per-user config base directory.
-//   - Windows: %APPDATA% (Roaming)
+// Config 返回按用户配置的基目录。
+//   - Windows: %APPDATA%（Roaming）
 //   - macOS:   ~/Library/Application Support
-//   - Linux:   $XDG_CONFIG_HOME or ~/.config
+//   - Linux:   $XDG_CONFIG_HOME 或 ~/.config
 func (e Env) Config() string {
 	if e.IsWindows() {
 		if v := e.Getenv("APPDATA"); v != "" {
@@ -83,10 +79,10 @@ func (e Env) Config() string {
 	return filepath.Join(e.Home, ".config")
 }
 
-// Data returns the per-user data base directory.
+// Data 返回按用户数据的基目录。
 //   - Windows: %LOCALAPPDATA%
 //   - macOS:   ~/Library/Application Support
-//   - Linux:   $XDG_DATA_HOME or ~/.local/share
+//   - Linux:   $XDG_DATA_HOME 或 ~/.local/share
 func (e Env) Data() string {
 	if e.IsWindows() {
 		if v := e.Getenv("LOCALAPPDATA"); v != "" {
@@ -103,10 +99,10 @@ func (e Env) Data() string {
 	return filepath.Join(e.Home, ".local", "share")
 }
 
-// Cache returns the per-user cache base directory.
-//   - Windows: %LOCALAPPDATA% (Windows has no separate cache base)
+// Cache 返回按用户缓存的基目录。
+//   - Windows: %LOCALAPPDATA%（Windows 没有独立的缓存基目录）
 //   - macOS:   ~/Library/Caches
-//   - Linux:   $XDG_CACHE_HOME or ~/.cache
+//   - Linux:   $XDG_CACHE_HOME 或 ~/.cache
 func (e Env) Cache() string {
 	if e.IsWindows() {
 		if v := e.Getenv("LOCALAPPDATA"); v != "" {
@@ -123,8 +119,8 @@ func (e Env) Cache() string {
 	return filepath.Join(e.Home, ".cache")
 }
 
-// expandHome turns a leading "~/" or "~" into the home directory. It accepts
-// both "/" and "\" separators on input (cleanzo's expandHome behaviour).
+// expandHome 把开头的 "~/" 或 "~" 转换为主目录。它在输入上同时接受 "/" 与 "\"
+// 两种分隔符（cleanzo 的 expandHome 行为）。
 func (e Env) expandHome(p string) string {
 	if p == "~" {
 		return e.Home
@@ -135,19 +131,18 @@ func (e Env) expandHome(p string) string {
 	return p
 }
 
-// Resolve converts a rule-authored path into an absolute native path.
+// Resolve 把规则作者写的路径转换为绝对的原生路径。
 //
-// Rules use "/" separators and may start with "~". Resolve expands "~",
-// converts separators to the host's, and cleans the result. It does NOT
-// verify existence.
+// 规则使用 "/" 分隔符，可以以 "~" 开头。Resolve 展开 "~"，把分隔符转换为 host 的，
+// 并清理结果。它不验证存在性。
 func (e Env) Resolve(rulePath string) string {
 	p := e.expandHome(rulePath)
 	p = filepath.FromSlash(p)
 	return filepath.Clean(p)
 }
 
-// ResolveUnder resolves rulePath and, if it is relative, anchors it under
-// base. Used to resolve a Target.RelPath against an agent's home.
+// ResolveUnder 解析 rulePath，如果它是相对路径，就把它锚定到 base 之下。
+// 用于把一个 Target.RelPath 相对一个 agent 的主目录解析。
 func (e Env) ResolveUnder(base, rulePath string) string {
 	rp := e.expandHome(rulePath)
 	if filepath.IsAbs(rp) {
@@ -156,13 +151,13 @@ func (e Env) ResolveUnder(base, rulePath string) string {
 	return filepath.Clean(filepath.Join(filepath.FromSlash(base), filepath.FromSlash(rp)))
 }
 
-// Within reports whether target is equal to or nested inside base.
+// Within 报告 target 是否等于 base 或嵌套在 base 之内。
 //
-// On Windows the comparison is case-insensitive (cleanzo's within()). The
-// boundary is inclusive of base itself but excludes base's parent.
+// 在 Windows 上比较不区分大小写（cleanzo 的 within()）。边界包含 base 本身，
+// 但排除 base 的父目录。
 //
-// It reads the Env's OS (not runtime.GOOS) so tests can exercise
-// Windows-style case folding on any host.
+// 它读取 Env 的 OS（不是 runtime.GOOS），使测试可以在任何 host 上演练
+// Windows 风格的大小写折叠。
 func (e Env) Within(base, target string) bool {
 	base = filepath.Clean(base)
 	target = filepath.Clean(target)
