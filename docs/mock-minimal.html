@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Cache Clean — 全新设计稿</title>
+<style>
+:root{
+  --bg:#ffffff; --bg-subtle:#fbfbfc; --bg-hover:#f5f6f7; --bg-active:#eceef0;
+  --border:#e8e8eb; --border-strong:#dcdce1;
+  --text:#1b1b1f; --text-2:#696973; --text-3:#9b9ba5;
+  --accent:#5e6ad2; --accent-hover:#4f5bc4; --accent-soft:#eef0ff; --accent-text:#424eb0;
+  --green:#2f9e73; --green-soft:#e8f6f0;
+  --amber:#c98a1e; --amber-soft:#fdf4e3;
+  --orange:#d9762b; --orange-soft:#fdf0e6;
+  --red:#d0453c; --red-soft:#fdecea;
+  --violet:#8259cf; --violet-soft:#f2edfc;
+  --gray-soft:#f0f1f3;
+  --shadow:0 1px 2px rgba(20,20,30,.04),0 8px 24px rgba(20,20,30,.08);
+  --radius:10px;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+html.dark{
+  color-scheme:dark;
+  --bg:#15161a; --bg-subtle:#1b1c21; --bg-hover:#24252b; --bg-active:#2d2e35;
+  --border:#2d2e35; --border-strong:#3b3c44;
+  --text:#eff0f2; --text-2:#b5b6bf; --text-3:#84858f;
+  --accent:#7c8bec; --accent-hover:#8f9bff; --accent-soft:#262a46; --accent-text:#adb6ff;
+  --green:#4ec49a; --green-soft:#18332a;
+  --amber:#e0a94b; --amber-soft:#3a2f19;
+  --orange:#e89155; --orange-soft:#3b291e;
+  --red:#e4695f; --red-soft:#3d2422;
+  --violet:#a786e8; --violet-soft:#2d2540;
+  --gray-soft:#2a2b32;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.5;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+svg{display:block;flex:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ── shell ─────────────────────────────────────────── */
+.app{display:grid;grid-template-rows:44px minmax(0,1fr);height:100vh;height:100dvh}
+.titlebar{display:flex;align-items:center;gap:14px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--bg-subtle)}
+.traffic{display:flex;gap:7px;align-self:center}
+.traffic i{width:11px;height:11px;border-radius:50%;display:block}
+.traffic i:nth-child(1){background:#ff5f57}.traffic i:nth-child(2){background:#febc2e}.traffic i:nth-child(3){background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;letter-spacing:-.02em}
+.brand-mark{width:20px;height:20px;border-radius:6px;background:var(--accent);display:grid;place-items:center;color:#fff}
+.brand-mark svg{width:13px;height:13px}
+.kbd{font-family:var(--mono);font-size:10px;padding:1px 5px;border:1px solid var(--border-strong);border-radius:4px;color:var(--text-2);background:var(--bg-subtle)}
+.titlebar__right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.icon-btn{width:28px;height:28px;display:grid;place-items:center;border-radius:6px;color:var(--text-2)}
+.icon-btn:hover{background:var(--bg-hover);color:var(--text)}
+.icon-btn svg{width:16px;height:16px}
+.titlebar-collapse{margin-left:-4px;color:var(--text-3)}
+
+.body{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:0}
+.body.collapsed{grid-template-columns:52px minmax(0,1fr)}
+
+/* one flat menu, grouped like an agent IDE — no second activity rail */
+.sidebar{min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--bg-subtle);overflow:hidden}
+.side-nav{flex:1;min-height:0;overflow-y:auto;padding:14px 8px 16px}
+.nav-gl{display:block;padding:12px 8px 4px;font-size:9.5px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);white-space:nowrap}
+.nav-btn{width:100%;min-height:30px;display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:7px;font-size:12px;color:var(--text-2);text-align:left;white-space:nowrap}
+.nav-btn:hover{background:var(--bg-hover);color:var(--text)}
+.nav-btn.on{background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+.nav-btn svg{width:15px;height:15px;flex:none;color:var(--text-3)}
+.nav-btn.on svg{color:var(--accent-text)}
+.nav-btn .n{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-3)}
+.nav-sub{margin:2px 0 4px 22px;padding-left:10px;border-left:1px solid var(--border-strong)}
+.nav-sub button{display:flex;align-items:center;gap:6px;width:100%;min-height:26px;padding:3px 8px;border-radius:6px;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.nav-sub button:hover{background:var(--bg-hover);color:var(--text)}
+.nav-sub button.on{background:var(--bg-active);color:var(--text);font-weight:600}
+.nav-sub button .n{margin-left:auto;color:var(--accent-text);font-family:var(--mono);font-size:10px}
+.side-bottom{flex:none;padding:8px;border-top:1px solid var(--border)}
+.side-status{display:flex;align-items:center;gap:7px;padding:7px 8px 3px;font-size:10px;color:var(--text-3);white-space:nowrap}
+.side-status i{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+.body.collapsed .nav-gl,
+.body.collapsed .nav-btn span:not(.n),
+.body.collapsed .nav-sub,
+.body.collapsed .side-status span{display:none}
+.body.collapsed .nav-btn{justify-content:center;padding:5px 0}
+.body.collapsed .nav-btn .n{display:none}
+
+.main{min-width:0;min-height:0;display:flex;flex-direction:column}
+.view{display:none;flex:1;min-height:0;overflow:auto}
+.view[data-active="true"]{display:flex;flex-direction:column}
+.page{padding:28px 32px 40px;max-width:1240px;width:100%;margin:0 auto}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+.page-head h1{font-size:20px;letter-spacing:-.035em;margin:0;font-weight:680}
+.page-head p{margin:4px 0 0;color:var(--text-2);font-size:12px}
+.head-actions{display:flex;gap:8px;align-items:center}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--border);background:var(--bg);font-size:12px;font-weight:550;white-space:nowrap}
+.btn:hover{background:var(--bg-hover);border-color:var(--border-strong)}
+.btn svg{width:14px;height:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.btn.danger:hover{filter:brightness(.95)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--bg-hover);color:var(--text)}
+.btn.sm{height:26px;padding:0 8px;font-size:11px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.card{border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}
+.card-pad{padding:18px}
+.section-title{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);margin:0 0 10px}
+
+/* ── overview ──────────────────────────────────────── */
+.hero-stat{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;padding:24px 26px}
+.hero-num{font-size:46px;line-height:1;letter-spacing:-.05em;font-weight:720;margin:10px 0 8px}
+.hero-num small{font-size:20px;font-weight:600;color:var(--text-2);letter-spacing:-.02em;margin-left:4px}
+.hero-sub{color:var(--text-2);font-size:12px}
+.dist{display:flex;height:9px;border-radius:99px;overflow:hidden;background:var(--gray-soft);margin:22px 0 12px}
+.dist span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px}
+.legend div{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-2)}
+.dot{width:7px;height:7px;border-radius:2px;display:block}
+.gauge{border-left:1px solid var(--border);padding-left:28px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.gauge-row{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+.gauge-row span:first-child{color:var(--text-2)}
+.gauge-row b{font-weight:650;font-family:var(--mono)}
+.stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.stat{padding:16px 18px}
+.stat .label{font-size:11px;color:var(--text-2)}
+.stat .value{font-size:22px;font-weight:680;letter-spacing:-.03em;margin-top:6px;font-family:var(--mono)}
+.stat .hint{font-size:11px;color:var(--text-3);margin-top:2px}
+.cols-2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.agent-line{display:grid;grid-template-columns:24px 1fr 110px 68px;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.agent-line:last-child{border-bottom:0}
+.agent-ico{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700}
+.agent-line .nm{font-weight:560}
+.agent-line .nm small{display:block;color:var(--text-3);font-size:10px;font-weight:400}
+.bar{height:5px;border-radius:99px;background:var(--gray-soft);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.agent-line .sz{text-align:right;font-family:var(--mono);font-size:12px}
+.act-line{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border);font-size:12px}
+.act-line:last-child{border-bottom:0}
+.act-line time{color:var(--text-3);font-family:var(--mono);font-size:11px;width:52px;flex:none;padding-top:1px}
+.act-line .txt{flex:1;color:var(--text-2)}
+.act-line .sz{font-family:var(--mono)}
+
+/* ── review ────────────────────────────────────────── */
+.review{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 0;transition:grid-template-columns .18s ease}
+.review.with-detail{grid-template-columns:minmax(0,1fr) 320px}
+.review-main{min-width:0;display:flex;flex-direction:column;overflow:hidden;padding-top:20px}
+.review-pad{padding:0 24px}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.search{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:7px;min-width:210px;background:var(--bg)}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search svg{width:14px;height:14px;color:var(--text-3)}
+.search input{border:0;outline:0;background:transparent;width:100%;font-size:12px}
+.search input::placeholder{color:var(--text-3)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{height:26px;padding:0 9px;border-radius:6px;border:1px solid transparent;background:var(--bg-hover);color:var(--text-2);font-size:11px;display:inline-flex;align-items:center;gap:5px}
+.chip:hover{background:var(--bg-active)}
+.chip[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-text);border-color:color-mix(in srgb,var(--accent) 22%,transparent)}
+.toolbar .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.select{height:30px;padding:0 26px 0 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239b9ba5' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;-webkit-appearance:none;appearance:none;font-size:12px}
+.table-wrap{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--border)}
+.thead,.row{display:grid;grid-template-columns:34px minmax(220px,1.7fr) minmax(90px,.6fr) 90px 92px 96px;align-items:center;gap:10px;padding:0 24px}
+.thead{position:sticky;top:0;z-index:2;height:34px;background:var(--bg-subtle);border-bottom:1px solid var(--border);font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:650}
+.row{min-height:52px;border-bottom:1px solid var(--border);cursor:pointer}
+.row:hover{background:var(--bg-subtle)}
+.row.is-active{background:var(--accent-soft)}
+.row.is-locked{opacity:.62}
+.cbx{width:15px;height:15px;border:1.5px solid var(--border-strong);border-radius:4px;display:grid;place-items:center;background:var(--bg);flex:none}
+.cbx svg{width:10px;height:10px;opacity:0;color:#fff}
+.cbx.on{background:var(--accent);border-color:var(--accent)}
+.cbx.on svg{opacity:1}
+.cbx.disabled{background:var(--gray-soft);border-color:var(--gray-soft)}
+.cell-main{min-width:0}
+.cell-main b{display:block;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell-main code{display:block;color:var(--text-3);font-family:var(--mono);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.badge{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.badge .dot{width:6px;height:6px;border-radius:50%}
+.b-safe{color:var(--green);background:var(--green-soft)}.b-safe .dot{background:var(--green)}
+.b-confirm{color:var(--orange);background:var(--orange-soft)}.b-confirm .dot{background:var(--orange)}
+.b-regret{color:var(--amber);background:var(--amber-soft)}.b-regret .dot{background:var(--amber)}
+.b-sensitive{color:var(--red);background:var(--red-soft)}.b-sensitive .dot{background:var(--red)}
+.b-protected{color:var(--text-2);background:var(--gray-soft)}.b-protected .dot{background:var(--text-3)}
+.agent-cell{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;color:var(--text-2)}
+.agent-cell .dot{width:7px;height:7px;border-radius:50%}
+.agent-cell span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sz{font-family:var(--mono);font-size:12px;text-align:right}
+.row .age{font-size:11px;color:var(--text-3)}
+.group-label{height:30px;display:flex;align-items:center;gap:8px;padding:0 24px;background:var(--bg-subtle);border-bottom:1px solid var(--border);font-size:11px;font-weight:620;color:var(--text-2);position:sticky;top:34px;z-index:1}
+.group-label small{font-weight:400;color:var(--text-3)}
+
+.detail{border-left:1px solid var(--border);background:var(--bg-subtle);overflow:auto;min-width:0}
+.detail-empty{height:100%;display:grid;place-items:center;color:var(--text-3);font-size:12px;text-align:center;padding:20px}
+.detail-in{padding:20px 18px}
+.detail-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.detail-head b{font-size:13px}
+.detail-name{font-size:15px;font-weight:650;letter-spacing:-.02em;margin:0 0 4px;word-break:break-all}
+.detail-path{font-family:var(--mono);font-size:10.5px;color:var(--text-2);word-break:break-all;background:var(--bg);border:1px solid var(--border);padding:8px;border-radius:6px;margin:10px 0 16px}
+.kv{display:grid;grid-template-columns:78px 1fr;gap:9px 10px;font-size:11.5px;padding:12px 0;border-top:1px solid var(--border)}
+.kv dt{color:var(--text-3)}
+.kv dd{margin:0;word-break:break-all}
+.note{padding:10px 11px;border-radius:7px;background:var(--amber-soft);color:#8a5e12;font-size:11px;margin:14px 0}
+.note.lock{background:var(--gray-soft);color:var(--text-2)}
+.detail-actions{display:flex;gap:6px;margin-top:16px}
+
+/* ── agents ────────────────────────────────────────── */
+.agent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.agent-card{padding:18px;display:flex;flex-direction:column}
+.agent-card__top{display:flex;align-items:center;gap:10px}
+.agent-card__ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.agent-card__nm{font-weight:620;letter-spacing:-.015em}
+.agent-card__nm small{display:block;color:var(--text-3);font-size:10px;font-weight:400;font-family:var(--mono)}
+.status{margin-left:auto;font-size:10px;padding:3px 7px;border-radius:5px;background:var(--gray-soft);color:var(--text-2)}
+.status.on{background:var(--green-soft);color:var(--green)}
+.agent-card__size{font-size:24px;font-family:var(--mono);font-weight:650;letter-spacing:-.03em;margin:16px 0 2px}
+.agent-card__sub{font-size:11px;color:var(--text-3)}
+.comp{display:flex;justify-content:space-between;font-size:11px;padding:7px 0;border-top:1px solid var(--border);color:var(--text-2)}
+.comp:first-of-type{margin-top:14px}
+.comp b{font-family:var(--mono);color:var(--text);font-weight:500}
+.agent-card .btn{margin-top:auto;width:100%}
+.agent-card .comp:first-of-type{margin-top:14px}
+
+/* ── history ───────────────────────────────────────── */
+.hist{display:flex;flex-direction:column}
+.hist-row{display:grid;grid-template-columns:92px 1fr 100px 70px;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border)}
+.hist-row:last-child{border-bottom:0}
+.hist-row time{font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.hist-row .t{font-weight:550}
+.hist-row .t small{display:block;color:var(--text-3);font-size:10.5px;font-weight:400;margin-top:2px}
+.hist-row .sz{font-family:var(--mono);text-align:right}
+.pill{font-size:10px;padding:3px 7px;border-radius:5px;text-align:center}
+.pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.undo{background:var(--gray-soft);color:var(--text-2)}
+
+/* ── settings ──────────────────────────────────────── */
+.settings{max-width:720px}
+.set-group{margin-bottom:22px}
+.set-row{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--border)}
+.set-row:last-child{border-bottom:0}
+.set-row .info{flex:1;min-width:0}
+.set-row .info b{font-weight:560;font-size:12.5px}
+.set-row .info p{margin:2px 0 0;font-size:11px;color:var(--text-3)}
+.segmented{display:inline-flex;padding:2px;border-radius:7px;background:var(--bg-hover);border:1px solid var(--border)}
+.segmented button{padding:4px 10px;border-radius:5px;font-size:11px;color:var(--text-2)}
+.segmented button[aria-pressed="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
+.switch{width:32px;height:18px;border-radius:99px;background:var(--border-strong);padding:2px;transition:background .15s;flex:none}
+.switch i{display:block;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on i{transform:translateX(14px)}
+.cap{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:9px 0;border-bottom:1px solid var(--border)}
+.cap:last-child{border-bottom:0}
+.cap .st{margin-left:auto;font-size:10px;font-weight:600}
+.cap .st.yes{color:var(--green)}.cap .st.no{color:var(--text-3)}
+
+/* ── statusbar ─────────────────────────────────────── */
+.statusbar{display:none;flex:none;align-items:center;gap:14px;padding:0 16px;border-top:1px solid var(--border);background:var(--bg-subtle);font-size:11px}
+.statusbar.on{display:flex}
+.statusbar .sel{font-weight:600}
+.statusbar .sel b{font-family:var(--mono)}
+.statusbar .sep{width:1px;height:14px;background:var(--border-strong)}
+.statusbar .hint{color:var(--text-3)}
+.statusbar .spacer{flex:1}
+.statusbar .btn{height:28px}
+
+/* ── overlays ──────────────────────────────────────── */
+.overlay{position:fixed;inset:0;background:rgba(20,20,28,.32);backdrop-filter:blur(2px);z-index:50;display:none;align-items:flex-start;justify-content:center;padding-top:14vh}
+.overlay.open{display:flex}
+.palette{width:min(560px,calc(100vw - 32px));background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.palette-input{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.palette-input input{flex:1;border:0;outline:0;font-size:14px;background:transparent}
+.palette-body{max-height:340px;overflow:auto;padding:8px}
+.pgroup{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:8px 10px 4px}
+.pitem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;font-size:12.5px}
+.pitem:hover,.pitem.hot{background:var(--bg-hover)}
+.pitem svg{width:15px;height:15px;color:var(--text-3)}
+.pitem .right{margin-left:auto;color:var(--text-3);font-size:10px;font-family:var(--mono)}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(20,20,28,.36);backdrop-filter:blur(2px);z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.open{display:flex}
+.modal{width:min(480px,100%);background:var(--bg);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.modal-head{padding:20px 22px 14px}
+.modal-head h2{margin:0;font-size:16px;letter-spacing:-.025em}
+.modal-head p{margin:6px 0 0;color:var(--text-2);font-size:12px}
+.modal-body{padding:0 22px 18px;max-height:280px;overflow:auto}
+.summary{display:flex;gap:8px;margin:16px 0;padding:12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border)}
+.summary div{flex:1}
+.summary span{display:block;font-size:10px;color:var(--text-3)}
+.summary b{font-family:var(--mono);font-size:15px}
+.confirm-item{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:11.5px}
+.confirm-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.confirm-item b{font-family:var(--mono);font-weight:500;flex:none}
+.warn{background:var(--red-soft);color:#a3332c;padding:10px 12px;border-radius:7px;font-size:11px;margin-top:12px}
+html.dark .note{color:#e0b56b}
+html.dark .warn{color:#f0a39c}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border);background:var(--bg-subtle)}
+
+.toast{position:fixed;right:20px;bottom:62px;z-index:70;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:9px;background:#202027;color:#fff;box-shadow:var(--shadow);font-size:12px;transform:translateY(16px);opacity:0;pointer-events:none;transition:.2s}
+.toast.show{transform:none;opacity:1;pointer-events:auto}
+.toast button{color:#a9b4ff;font-weight:600;font-size:11px}
+
+/* ── settings modal ────────────────────────────────── */
+.settings-overlay{position:fixed;inset:0;background:rgba(20,20,28,.34);backdrop-filter:blur(2px);z-index:80;display:none;align-items:center;justify-content:center;padding:26px}
+.settings-overlay.open{display:flex}
+.settings-modal{width:min(920px,100%);height:min(620px,calc(100dvh - 52px));background:var(--bg);border-radius:12px;box-shadow:var(--shadow);display:grid;grid-template-columns:204px minmax(0,1fr);overflow:hidden}
+.settings-side{border-right:1px solid var(--border);background:var(--bg-subtle);padding:12px 8px;overflow:auto;min-height:0}
+.settings-side .set-search{display:flex;align-items:center;gap:7px;height:28px;margin:0 2px 10px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-3)}
+.settings-side .set-search:focus-within{border-color:var(--accent)}
+.settings-side .set-search svg{width:13px;height:13px}
+.settings-side .set-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:11.5px;color:var(--text)}
+.settings-side .set-search .kbd{font-size:9px;padding:0 4px}
+.settings-side .set-group-label{display:block;padding:12px 8px 4px;font-size:9.5px;font-weight:650;letter-spacing:.08em;color:var(--text-3)}
+.settings-side .side-item{display:flex;align-items:center;gap:8px;min-height:30px;margin:0 2px;padding:5px 8px;border-radius:7px;font-size:11.5px;color:var(--text-2)}
+.settings-side .side-item:hover{background:var(--bg-hover);color:var(--text)}
+.settings-side .side-item.on{background:var(--bg-active);color:var(--text);font-weight:600}
+.settings-side .side-item svg{width:14px;height:14px;color:var(--text-3)}
+.settings-side .side-item.on svg{color:var(--accent-text)}
+.settings-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.settings-top{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--text-2)}
+.settings-top .crumb b{color:var(--text);font-weight:620}
+.settings-top .spacer{flex:1}
+.settings-body{flex:1;min-height:0;overflow:auto;padding:22px 24px 32px}
+.set-panel{display:none}
+.set-panel.active{display:block}
+.settings-body .set-group{margin-bottom:24px}
+.settings-body .section-title{font-size:11px}
+.settings-body .card{margin-bottom:4px}
+.settings-body .set-row{padding:13px 16px}
+.settings-body .card-pad{padding:14px 16px}
+.reset-btn{font-size:11px;color:var(--text-2);display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:6px}
+.reset-btn:hover{background:var(--bg-hover);color:var(--text)}
+.reset-btn svg{width:13px;height:13px}
+.mobile-settings{display:none}
+
+/* ── plugin center ─────────────────────────────────── */
+.pm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pm-mirror{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-2);white-space:nowrap}
+.pm-find{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg);min-width:200px;max-width:300px;flex:1}
+.pm-find:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.pm-find svg{width:13px;height:13px;color:var(--text-3)}
+.pm-find input{border:0;outline:0;background:transparent;width:100%;font-size:12px}
+.pm-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:2px;border-bottom:1px solid var(--border)}
+.pm-tab{height:28px;padding:0 10px;border-radius:6px 6px 0 0;font-size:11.5px;color:var(--text-2);border-bottom:2px solid transparent;white-space:nowrap}
+.pm-tab:hover{background:var(--bg-hover)}
+.pm-tab.on{color:var(--accent-text);border-bottom-color:var(--accent);font-weight:600}
+.pm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));gap:10px}
+.pm-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:13px;border:1px solid var(--border);border-radius:11px;background:var(--bg);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pm-card:hover{border-color:var(--border-strong);box-shadow:0 4px 14px rgba(20,22,30,.06)}
+.pm-top{display:flex;align-items:center;gap:9px;min-width:0}
+.pm-logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;flex:none}
+.pm-who{flex:1;min-width:0}
+.pm-who b{display:block;font-size:12.5px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-who small{display:block;font-size:10.5px;color:var(--text-3)}
+.pm-sum{margin:0;font-size:11.5px;line-height:1.5;color:var(--text-2);min-height:3em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pm-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.pm-chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:var(--bg-hover);color:var(--text-2);font-size:10px}
+.pm-install{height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);font-size:11px;font-weight:560;flex:none}
+.pm-install:hover{background:var(--bg-hover)}
+.pm-install.installed{color:var(--green);background:var(--green-soft);border-color:transparent}
+.pm-install.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.pm-foot{margin-top:22px;padding:16px;border:1px dashed var(--border-strong);border-radius:11px;background:var(--bg-subtle)}
+.pm-foot .lbl{font-size:12px;font-weight:600;margin-bottom:8px}
+.pm-foot .row{display:flex;gap:8px;flex-wrap:wrap}
+.pm-foot input{flex:1;min-width:180px;height:30px;padding:0 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg);font-size:11.5px}
+.pm-foot .note{font-size:10.5px;color:var(--text-3);margin-top:8px;background:transparent;padding:0}
+
+.pm-detail-overlay{position:fixed;inset:0;background:rgba(20,20,28,.36);backdrop-filter:blur(2px);z-index:75;display:none;align-items:center;justify-content:center;padding:20px}
+.pm-detail-overlay.open{display:flex}
+.pm-detail{width:min(468px,100%);max-height:min(680px,calc(100dvh - 40px));display:flex;flex-direction:column;background:var(--bg);border-radius:13px;box-shadow:var(--shadow);overflow:hidden}
+.pm-detail-head{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--border)}
+.pm-detail-head .who{flex:1;min-width:0}
+.pm-detail-head b{font-size:14px;font-weight:640}
+.pm-detail-head small{display:block;color:var(--text-3);font-size:10.5px}
+.pm-detail-body{padding:16px 18px 20px;overflow:auto}
+.pm-stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.pm-stats div{padding:9px 10px;border-right:1px solid var(--border)}
+.pm-stats div:last-child{border-right:0}
+.pm-stats span{display:block;font-size:9.5px;color:var(--text-3)}
+.pm-stats b{font-size:11.5px;font-family:var(--mono);font-weight:550}
+.pm-tags{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.pm-h{font-size:12.5px;font-weight:650;margin:16px 0 7px}
+.pm-p{margin:0 0 10px;font-size:11.5px;line-height:1.65;color:var(--text-2)}
+.pm-p a{color:var(--accent-text);text-decoration:none}
+.pm-list{margin:6px 0;padding-left:18px;font-size:11.5px;line-height:1.65;color:var(--text-2)}
+.pm-safe{margin-top:18px;padding-top:12px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--text-3)}
+.pm-safe svg{width:14px;height:14px;color:var(--green)}
+.pm-safe button{margin-left:auto;color:var(--text-2);font-size:11px}
+
+/* ── mobile ────────────────────────────────────────── */
+.mobile-tabs{display:none}
+@media (max-width:860px){
+  .titlebar{gap:10px;padding:0 12px}
+  .brand{white-space:nowrap}
+  #scanAge{display:none}
+  .mobile-settings{display:grid}
+  .body,.body.collapsed{grid-template-columns:minmax(0,1fr)}
+  .rail,.sidebar{display:none}
+  .mobile-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--bg-subtle);overflow-x:auto;scrollbar-width:none}
+  .mobile-tabs::-webkit-scrollbar{display:none}
+  .mobile-tabs button{padding:10px 14px;font-size:12px;color:var(--text-3);white-space:nowrap;border-bottom:2px solid transparent}
+  .mobile-tabs button[aria-current="page"]{color:var(--accent-text);border-bottom-color:var(--accent);font-weight:600}
+  .page{padding:20px 16px 32px}
+  .page-head h1{font-size:18px}
+  .hero-stat{grid-template-columns:1fr;gap:20px;padding:18px}
+  .hero-num{font-size:38px}
+  .gauge{border-left:0;border-top:1px solid var(--border);padding:16px 0 0}
+  .stat-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{padding:12px}
+  .stat .value{font-size:17px}
+  .cols-2{grid-template-columns:1fr}
+  .agent-line{grid-template-columns:24px 1fr 60px;gap:8px}
+  .agent-line .bar{display:none}
+  .review.with-detail{grid-template-columns:1fr}
+  .review-main{padding-top:14px}
+  .review-pad{padding:0 12px}
+  .thead,.row{padding:0 12px;grid-template-columns:26px minmax(160px,1fr) 76px 74px;gap:8px}
+  .thead .col-agent,.thead .col-age,.row .agent-cell,.row .age{display:none}
+  .group-label{padding:0 12px;top:34px}
+  .detail{display:none;position:fixed;inset:88px 0 46px;z-index:30;background:var(--bg)}
+  .review.with-detail .detail{display:block}
+  .hist-row{grid-template-columns:66px 1fr 62px;gap:8px;padding:12px}
+  .hist-row .pill{display:none}
+  .statusbar{padding:0 10px;gap:8px}
+  .statusbar .hint,.statusbar .sep{display:none}
+  .statusbar .btn{padding:0 9px}
+  .toast{left:12px;right:12px;bottom:56px}
+  .settings-overlay{padding:0;align-items:stretch}
+  .settings-modal{width:100%;height:100dvh;border-radius:0;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .settings-side{display:flex;flex-direction:row;border-right:0;border-bottom:1px solid var(--border);padding:7px 8px;overflow-x:auto;scrollbar-width:none}
+  .settings-side::-webkit-scrollbar{display:none}
+  .settings-side .set-search,.settings-side .set-group-label{display:none}
+  .settings-side .side-item{flex:none;margin:0;padding:5px 10px}
+  .settings-top{padding:0 12px}
+  .settings-top .reset-btn span{display:none}
+  .settings-body{padding:18px 16px 32px}
+  .pm-find{flex:1 1 100%;min-width:0;width:100%;max-width:none;order:-1}
+  .pm-grid{grid-template-columns:1fr}
+  .pm-stats{grid-template-columns:repeat(2,1fr)}
+  .pm-stats div:nth-child(2){border-right:0}
+  .pm-stats div:nth-child(-n+2){border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- titlebar -->
+  <header class="titlebar">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <button class="icon-btn titlebar-collapse" id="collapseBtn" title="折叠侧边栏" aria-label="折叠侧边栏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/><path d="m7.6 10.2-2 1.8 2 1.8"/></svg></button>
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></span>Cache Clean</div>
+    <div class="titlebar__right">
+      <span class="kbd" id="scanAge">扫描于 2 分钟前</span>
+      <button class="icon-btn" id="themeToggle" title="切换深色模式" aria-label="切换深色模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg></button>
+      <button class="icon-btn mobile-settings" data-open-settings title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- single flat menu, grouped by purpose -->
+    <aside class="sidebar" aria-label="主导航">
+      <nav class="side-nav">
+        <span class="nav-gl">使用</span>
+        <button class="nav-btn on" data-view-target="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>概览</span></button>
+        <button class="nav-btn" data-view-target="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>缓存明细</span><span class="n">12</span></button>
+        <button class="nav-btn" data-view-target="agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.4"/><circle cx="15" cy="13" r="1.4"/><path d="M12 7V4"/></svg><span>代理</span><span class="n">6</span></button>
+        <span class="nav-gl">观测</span>
+        <button class="nav-btn" data-view-target="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>清理记录</span></button>
+        <span class="nav-gl">扩展</span>
+        <button class="nav-btn" data-view-target="plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3.5h4v2.5a1.5 1.5 0 0 0 3 0V3.5h1.5v13H4v-4h2.5a1.5 1.5 0 0 0 0-3H4v-6z"/></svg><span>插件</span></button>
+        <div class="nav-sub">
+          <button data-plugin-tab="builtin">内置</button>
+          <button class="on" data-plugin-tab="discover">发现</button>
+          <button data-plugin-tab="installed">已安装<span class="n">3</span></button>
+        </div>
+      </nav>
+      <div class="side-bottom">
+        <button class="nav-btn" data-open-settings><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg><span>设置</span></button>
+        <div class="side-status"><i></i><span>本机运行 · 无网络请求</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="mobile-tabs">
+        <button data-view-target="overview" aria-current="page">概览</button>
+        <button data-view-target="review">缓存明细</button>
+        <button data-view-target="agents">代理</button>
+        <button data-view-target="history">记录</button>
+        <button data-view-target="plugins">插件</button>
+      </div>
+
+      <!-- OVERVIEW -->
+      <section class="view" data-view="overview" data-active="true">
+        <div class="page">
+          <div class="page-head">
+            <div><h1>概览</h1><p>当前扫描 · 6 个代理 · 11 个组件</p></div>
+            <div class="head-actions">
+              <button class="btn" data-rescan><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>重新扫描</button>
+            </div>
+          </div>
+
+          <div class="card hero-stat">
+            <div>
+              <div class="section-title">可回收空间</div>
+              <div class="hero-num" id="ovHero">—</div>
+              <div class="hero-sub" id="ovSub"></div>
+              <div class="dist" id="ovDist"></div>
+              <div class="legend" id="ovLegend"></div>
+            </div>
+            <div class="gauge">
+              <div class="gauge-row"><span>已选中待清理</span><b id="ovSelSize">—</b></div>
+              <div class="bar"><i id="ovSelBar" style="background:var(--accent)"></i></div>
+              <div class="gauge-row"><span>受保护不可动</span><b id="ovProtSize">—</b></div>
+              <div class="bar"><i id="ovProtBar" style="background:var(--text-3)"></i></div>
+              <div class="gauge-row"><span>锁定项</span><b id="ovLocked">—</b></div>
+              <div class="bar"><i id="ovLockBar" style="background:var(--amber)"></i></div>
+            </div>
+          </div>
+
+          <div class="stat-grid">
+            <div class="card stat"><div class="label">本次可释放</div><div class="value" id="ovRelease">—</div><div class="hint">按当前选择</div></div>
+            <div class="card stat"><div class="label">清理后剩余</div><div class="value" id="ovRemain">—</div><div class="hint">系统磁盘 42 GB</div></div>
+            <div class="card stat"><div class="label">上次清理</div><div class="value">6 天前</div><div class="hint">共 846 MB · 已撤销</div></div>
+          </div>
+
+          <div class="cols-2">
+            <div class="card card-pad">
+              <div class="section-title">按代理分布</div>
+              <div id="agentLines"></div>
+            </div>
+            <div class="card card-pad">
+              <div class="section-title">最近活动</div>
+              <div class="act-line"><time>21:04</time><span class="txt">完成扫描，发现 12 个缓存项</span><span class="sz">3.60 GB</span></div>
+              <div class="act-line"><time>20:58</time><span class="txt">清理 32 项（已移入废纸篓）</span><span class="sz">846 MB</span></div>
+              <div class="act-line"><time>20:41</time><span class="txt">撤销上次清理，全部恢复</span><span class="sz">—</span></div>
+              <div class="act-line"><time>昨天</time><span class="txt">受系统保护，跳过 3 项</span><span class="sz">—</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- REVIEW -->
+      <section class="view" data-view="review">
+        <div class="review" id="reviewShell">
+          <div class="review-main">
+            <div class="review-pad">
+              <div class="page-head" style="margin-bottom:14px">
+                <div><h1>缓存明细</h1><p id="reviewCount">128 项 · 按风险分组</p></div>
+              </div>
+              <div class="toolbar">
+                <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="filterInput" placeholder="筛选名称或路径…" /></label>
+                <div class="chips" id="riskChips"></div>
+                <div class="right">
+                  <select class="select" id="groupSelect"><option value="risk">按风险分组</option><option value="agent">按代理分组</option><option value="none">不分组</option></select>
+                </div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <div class="thead"><div></div><div>项目</div><div>风险</div><div class="col-agent">代理</div><div>大小</div><div class="col-age">修改于</div></div>
+              <div id="rows"></div>
+            </div>
+          </div>
+          <aside class="detail" id="detail"></aside>
+        </div>
+      </section>
+
+      <!-- AGENTS -->
+      <section class="view" data-view="agents">
+        <div class="page">
+          <div class="page-head"><div><h1>代理</h1><p>已检测到的 AI 代理及其缓存占用</p></div></div>
+          <div class="agent-grid" id="agentGrid"></div>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section class="view" data-view="history">
+        <div class="page">
+          <div class="page-head"><div><h1>清理记录</h1><p>所有清理操作保留 30 天，可随时撤销</p></div></div>
+          <div class="card hist">
+            <div class="hist-row"><time>11-29 20:58</time><div class="t">清理 32 项<small>默认选择 · 移入废纸篓</small></div><span class="sz">846 MB</span><span class="pill ok">已完成</span></div>
+            <div class="hist-row"><time>11-29 20:41</time><div class="t">撤销清理<small>32 项已恢复至原位置</small></div><span class="sz">846 MB</span><span class="pill undo">已撤销</span></div>
+            <div class="hist-row"><time>11-23 09:12</time><div class="t">清理 18 项<small>含 2 项手动确认</small></div><span class="sz">1.26 GB</span><span class="pill ok">已完成</span></div>
+            <div class="hist-row"><time>11-20 18:30</time><div class="t">清理 47 项<small>自动清理 · 仅安全项</small></div><span class="sz">612 MB</span><span class="pill ok">已完成</span></div>
+            <div class="hist-row"><time>11-14 11:07</time><div class="t">清理 9 项<small>含敏感项，二次确认</small></div><span class="sz">284 MB</span><span class="pill ok">已完成</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLUGINS -->
+      <section class="view" data-view="plugins">
+        <div class="page">
+          <div class="page-head">
+            <div><h1>插件</h1><p>为缓存扫描增加规则、代理适配与工作流</p></div>
+            <div class="head-actions"><button class="btn" data-check-updates><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>检查更新</button></div>
+          </div>
+          <div class="pm-bar">
+            <button class="pm-mirror" id="mirrorToggle"><span class="switch on"><i></i></span>国内镜像</button>
+            <label class="pm-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pluginSearch" placeholder="搜索插件、npm 包…" /></label>
+            <select class="select"><option>来源：全部</option><option>社区</option><option>内置</option></select>
+            <select class="select"><option>排序：热度</option><option>最近更新</option><option>下载量</option></select>
+          </div>
+          <div class="pm-tabs" id="pluginTabs">
+            <button class="pm-tab on" data-kind="all">全部 <span id="pmAll">8</span></button>
+            <button class="pm-tab" data-kind="tool">工具</button>
+            <button class="pm-tab" data-kind="agent">Agent</button>
+            <button class="pm-tab" data-kind="mcp">中间件</button>
+            <button class="pm-tab" data-kind="rule">规则</button>
+          </div>
+          <div class="pm-grid" id="pluginGrid"></div>
+          <div class="pm-foot">
+            <div class="lbl">已有插件的？</div>
+            <div class="row"><input id="pluginUrl" placeholder="npm 包名、GitHub 仓库 或 本机文件夹路径" /><button class="btn primary" id="addPlugin">安装</button></div>
+            <div class="note">插件是他人的代码：由它读取并发起请求，或作为中间件看到请求。只安装信任的来源。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- statusbar: review only, main content width -->
+      <footer class="statusbar" id="statusbar">
+        <span class="sel">已选 <b id="selCount">96</b> 项 · <b id="selSize">1.64 GB</b></span>
+        <span class="sep"></span>
+        <span class="hint" id="statusHint">受保护与锁定项已自动排除</span>
+        <span class="spacer"></span>
+        <button class="btn" data-view-target="review">查看明细</button>
+        <button class="btn primary" data-open-confirm>清理所选</button>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<!-- command palette -->
+<div class="overlay" id="paletteOverlay">
+  <div class="palette">
+    <div class="palette-input"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="paletteInput" placeholder="输入命令或跳转…" autocomplete="off" /></div>
+    <div class="palette-body" id="paletteBody"></div>
+  </div>
+</div>
+
+<!-- confirm modal -->
+<div class="modal-overlay" id="confirmOverlay">
+  <div class="modal">
+    <div class="modal-head"><h2>确认清理</h2><p>以下项目将移入废纸篓，可在 30 天内撤销。</p></div>
+    <div class="modal-body">
+      <div class="summary"><div><span>项目数</span><b id="mCount">96</b></div><div><span>释放空间</span><b id="mSize">1.64 GB</b></div><div><span>已排除</span><b>5 项</b></div></div>
+      <div id="mList"></div>
+      <div class="warn">受保护文件、锁定项与最近 24 小时内修改的内容不会被删除。</div>
+    </div>
+    <div class="modal-foot"><button class="btn" data-close-confirm>取消</button><button class="btn danger" data-do-clean>确认清理</button></div>
+  </div>
+</div>
+
+<!-- settings modal -->
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-modal" role="dialog" aria-modal="true" aria-label="设置">
+    <aside class="settings-side">
+      <label class="set-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="settingsSearch" placeholder="搜索" autocomplete="off"/><span class="kbd">/</span></label>
+      <span class="set-group-label">偏好</span>
+      <div class="side-item on" data-panel="clean"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>通用</div>
+      <div class="side-item" data-panel="interaction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 3 6 17 2.5-6.5L20 11 5 3Z"/></svg>交互</div>
+      <span class="set-group-label">系统</span>
+      <div class="side-item" data-panel="capability"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 3 7.5 7 10 4-2.5 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>系统能力</div>
+      <div class="side-item" data-panel="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>关于</div>
+    </aside>
+    <div class="settings-main">
+      <div class="settings-top"><span class="crumb">设置 / <b id="settingsCrumb">通用</b></span><span class="spacer"></span><button class="reset-btn" id="resetSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>恢复默认设置</span></button><button class="icon-btn" data-close-settings title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="settings-body">
+        <div class="set-panel active" data-panel-body="clean">
+          <div class="set-group"><div class="section-title">清理策略</div><div class="card">
+            <div class="set-row"><div class="info"><b>默认选择</b><p>扫描后预选哪些风险级别</p></div><div class="segmented" data-seg="selection"><button aria-pressed="true" data-val="safe">仅安全</button><button aria-pressed="false" data-val="safe+confirm">安全 + 待确认</button><button aria-pressed="false" data-val="none">不预选</button></div></div>
+            <div class="set-row"><div class="info"><b>删除方式</b><p>废纸篓可撤销；彻底删除不可恢复</p></div><div class="segmented" data-seg="delete"><button aria-pressed="true" data-val="trash">废纸篓</button><button aria-pressed="false" data-val="harddelete">彻底删除</button></div></div>
+            <div class="set-row"><div class="info"><b>废纸篓保留期</b><p>超过天数的项目将被自动清理</p></div><div class="segmented" data-seg="retention"><button aria-pressed="false" data-val="7">7 天</button><button aria-pressed="true" data-val="30">30 天</button><button aria-pressed="false" data-val="90">90 天</button></div></div>
+            <div class="set-row"><div class="info"><b>自动扫描</b><p>启动时静默扫描，不改动任何文件</p></div><div class="switch on" data-switch><i></i></div></div>
+          </div></div>
+          <div class="set-group"><div class="section-title">扫描</div><div class="card">
+            <div class="set-row"><div class="info"><b>扫描并发</b><p>同时扫描的代理数量</p></div><div class="segmented" data-seg="threads"><button aria-pressed="false" data-val="1">1</button><button aria-pressed="true" data-val="4">4</button><button aria-pressed="false" data-val="8">8</button></div></div>
+            <div class="set-row"><div class="info"><b>显示隐藏文件</b><p>包含以点开头的缓存目录</p></div><div class="switch on" data-switch><i></i></div></div>
+          </div></div>
+        </div>
+        <div class="set-panel" data-panel-body="interaction">
+          <div class="set-group"><div class="section-title">交互</div><div class="card">
+            <div class="set-row"><div class="info"><b>简洁模式</b><p>隐藏说明文案与次要提示</p></div><div class="switch" data-switch><i></i></div></div>
+            <div class="set-row"><div class="info"><b>危险项二次确认</b><p>删除敏感或待确认项时必须逐项勾选</p></div><div class="switch on" data-switch><i></i></div></div>
+            <div class="set-row"><div class="info"><b>命令面板</b><p>使用 ⌘K 快速跳转与执行操作</p></div><div class="switch on" data-switch><i></i></div></div>
+          </div></div>
+        </div>
+        <div class="set-panel" data-panel-body="capability">
+          <div class="set-group"><div class="section-title">系统能力</div><div class="card card-pad">
+            <div class="cap"><span>读取用户目录</span><span class="st yes">已授予</span></div>
+            <div class="cap"><span>移入废纸篓</span><span class="st yes">已授予</span></div>
+            <div class="cap"><span>列出运行进程</span><span class="st yes">已授予</span></div>
+            <div class="cap"><span>完全磁盘访问</span><span class="st no">未授予</span></div>
+            <div class="cap"><span>系统通知</span><span class="st yes">已授予</span></div>
+          </div></div>
+        </div>
+        <div class="set-panel" data-panel-body="about">
+          <div class="set-group"><div class="section-title">关于</div><div class="card card-pad">
+            <div class="cap"><span>版本</span><span class="st">0.4.0 · 设计稿</span></div>
+            <div class="cap"><span>数据位置</span><span class="st">仅本机</span></div>
+            <div class="cap"><span>网络请求</span><span class="st">无</span></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- plugin detail -->
+<div class="pm-detail-overlay" id="pluginOverlay">
+  <div class="pm-detail" role="dialog" aria-modal="true" aria-label="插件详情">
+    <div class="pm-detail-head">
+      <div class="pm-logo" id="pmdLogo">CC</div>
+      <div class="who"><b id="pmdName">—</b><small id="pmdBy">—</small></div>
+      <button class="pm-install primary" id="pmdInstall">安装</button>
+      <button class="icon-btn" data-close-plugin title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="pm-detail-body">
+      <div class="pm-stats">
+        <div><span>版本</span><b id="pmdVer">—</b></div>
+        <div><span>下载量</span><b id="pmdDl">—</b></div>
+        <div><span>许可证</span><b id="pmdLic">MIT</b></div>
+        <div><span>更新于</span><b id="pmdDate">—</b></div>
+      </div>
+      <div class="pm-tags" id="pmdTags"></div>
+      <p class="pm-p" id="pmdDesc"></p>
+      <div class="pm-h">它做什么</div>
+      <ol class="pm-list" id="pmdDoes"></ol>
+      <div class="pm-safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg><span>插件来自第三方，请确认来源可信。</span><button data-close-plugin>关闭</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="toastText">已清理 96 项 · 1.64 GB</span><button id="toastUndo">撤销</button></div>
+
+<script>
+/* ── data ─────────────────────────────────────────── */
+const riskMeta={
+  safe:{label:"安全",cls:"b-safe",color:"var(--green)"},
+  confirm:{label:"待确认",cls:"b-confirm",color:"var(--orange)"},
+  regret:{label:"可再生",cls:"b-regret",color:"var(--amber)"},
+  sensitive:{label:"敏感",cls:"b-sensitive",color:"var(--red)"},
+  protected:{label:"受保护",cls:"b-protected",color:"var(--text-3)"},
+  unknown:{label:"未识别",cls:"b-protected",color:"var(--text-3)"}
+};
+const agents=[
+  {id:"claude",name:"Claude Code",short:"CC",color:"#d97757",size:"1.84 GB",running:true,comps:[["会话缓存","826 MB"],["运行缓存","612 MB"],["技能与插件","402 MB"]]},
+  {id:"codex",name:"Codex",short:"CX",color:"#10a37f",size:"1.12 GB",running:false,comps:[["临时文件","704 MB"],["会话缓存","418 MB"]]},
+  {id:"mcp",name:"MCP 依赖",short:"MC",color:"#007aff",size:"893 MB",running:true,comps:[["npx 缓存","558 MB"],["代码图谱","335 MB"]]},
+  {id:"cursor",name:"Cursor",short:"CU",color:"#7c8bec",size:"524 MB",running:false,comps:[["索引缓存","524 MB"]]},
+  {id:"cline",name:"Cline",short:"CL",color:"#8259cf",size:"288 MB",running:false,comps:[["扩展缓存","288 MB"]]},
+  {id:"gemini",name:"Gemini CLI",short:"GE",color:"#4285f4",size:"171 MB",running:false,comps:[["日志","171 MB"]]}
+];
+const candidates=[
+  {n:"session-2026-11-18.jsonl",p:"~/.claude/projects/oldproj",risk:"sensitive",agent:"Claude Code",color:"#d97757",size:512000000,age:"34 天前",sel:false,locked:false},
+  {n:"plugin-cache",p:"~/.claude/plugins/cache",risk:"confirm",agent:"Claude Code",color:"#d97757",size:402000000,age:"12 天前",sel:false,locked:false},
+  {n:"npx",p:"~/.npm/_npx/pkg",risk:"safe",agent:"MCP 依赖",color:"#007aff",size:400000000,age:"18 天前",sel:true,locked:false},
+  {n:"shot.png",p:"~/.codex/computer-use/shot.png",risk:"safe",agent:"Codex",color:"#10a37f",size:200000000,age:"21 天前",sel:true,locked:false},
+  {n:"blob.bin",p:"~/.claude/cache/blob.bin",risk:"safe",agent:"Claude Code",color:"#d97757",size:300000000,age:"9 天前",sel:true,locked:false},
+  {n:"index-v3.db",p:"~/.cursor/cache/index",risk:"regret",agent:"Cursor",color:"#7c8bec",size:524000000,age:"6 天前",sel:true,locked:false},
+  {n:".credentials.json",p:"~/.claude/cache/.credentials.json",risk:"protected",agent:"Claude Code",color:"#d97757",size:10240,age:"2 小时前",sel:false,locked:true},
+  {n:"old-session.tar",p:"~/.codex/sessions/old",risk:"confirm",agent:"Codex",color:"#10a37f",size:418000000,age:"40 天前",sel:false,locked:false},
+  {n:"graph-index",p:"~/.cache/codegraph/index",risk:"regret",agent:"MCP 依赖",color:"#007aff",size:335000000,age:"15 天前",sel:true,locked:false},
+  {n:"extension-cache",p:"~/.cline/extension/cache",risk:"safe",agent:"Cline",color:"#8259cf",size:288000000,age:"27 天前",sel:true,locked:false},
+  {n:"cli.log",p:"~/.gemini/logs/cli.log",risk:"unknown",agent:"Gemini CLI",color:"#4285f4",size:171000000,age:"3 天前",sel:false,locked:false},
+  {n:"project-map.json",p:"~/.claude/codegraph/map.json",risk:"protected",agent:"Claude Code",color:"#d97757",size:48000000,age:"1 小时前",sel:false,locked:true}
+];
+candidates.forEach((c,i)=>c.id=i);
+let activeRisk="all", groupBy="risk", query="", selectedId=null;
+
+/* ── helpers ──────────────────────────────────────── */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const fmt=b=>b>=1e9?(b/1e9).toFixed(2)+" GB":b>=1e6?(b/1e6).toFixed(0)+" MB":(b/1e3).toFixed(0)+" KB";
+const iconCheck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L19 7"/></svg>';
+
+/* ── navigation ───────────────────────────────────── */
+function go(view){
+  $$("[data-view]").forEach(v=>v.dataset.active=String(v.dataset.view===view));
+  $$("[data-view-target]").forEach(b=>{
+    if(b.classList.contains("nav-btn")||b.closest(".mobile-tabs")){
+      if(b.dataset.viewTarget===view)b.classList.add("on"),b.setAttribute("aria-current","page");
+      else b.classList.remove("on"),b.removeAttribute("aria-current");
+    }
+  });
+  $("#statusbar").classList.toggle("on",view==="review");
+  if(view!=="review") closeDetail();
+}
+$$("[data-view-target]").forEach(b=>b.onclick=()=>go(b.dataset.viewTarget));
+
+/* ── sidebar collapse ─────────────────────────────── */
+const panelIcon=dir=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/>${dir==="left"?'<path d="m7.6 10.2-2 1.8 2 1.8"/>':'<path d="m6.4 10.2 2 1.8-2 1.8"/>'}</svg>`;
+const collapseIcon=collapsed=>collapsed?panelIcon("right"):panelIcon("left");
+$("#collapseBtn").onclick=()=>{
+  const body=document.querySelector(".body"), collapsed=body.classList.toggle("collapsed");
+  $("#collapseBtn").innerHTML=collapseIcon(collapsed);
+  $("#collapseBtn").title=collapsed?"展开侧边栏":"折叠侧边栏";
+  $("#collapseBtn").setAttribute("aria-label",collapsed?"展开侧边栏":"折叠侧边栏");
+};
+
+/* ── dark mode ────────────────────────────────────── */
+const moonIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>';
+const sunIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
+$("#themeToggle").onclick=()=>{
+  const dark=document.documentElement.classList.toggle("dark");
+  $("#themeToggle").innerHTML=dark?sunIcon:moonIcon;
+  $("#themeToggle").title=dark?"切换浅色模式":"切换深色模式";
+  $("#themeToggle").setAttribute("aria-label",dark?"切换浅色模式":"切换深色模式");
+};
+
+/* ── plugin center ────────────────────────────────── */
+const plugins=[
+  {id:"core",name:"cache-clean-core",by:"Cache Clean 官方",short:"CC",color:"#5e6ad2",scope:"builtin",kind:"tool",kindLabel:"工具",ver:"v1.2.0",dl:"内置",lic:"内置",date:"随应用",installed:true,desc:"内置扫描器与策略引擎：按风险分级识别缓存，所有删除都经过同一策略层。",does:["扫描已安装代理的缓存目录","按保护 / 敏感 / 待确认 / 安全分级","所有删除走废纸篓，可撤销"]},
+  {id:"session",name:"会话归档助手",by:"magpie 社区",short:"SA",color:"#d97757",scope:"discover",kind:"tool",kindLabel:"工具",ver:"v0.8.1",dl:"4.3k",lic:"MIT",date:"3 天前",installed:false,desc:"把历史会话按项目归档，清理前先留一份可检索的快照，避免误删后无法找回。",does:["按项目分组导出会话索引","清理前生成快照清单","恢复时按原路径写回"]},
+  {id:"mcp-adapter",name:"MCP 缓存适配器",by:"magpie 社区",short:"MC",color:"#007aff",scope:"discover",kind:"mcp",kindLabel:"中间件",ver:"v0.7.3",dl:"3.4k",lic:"MIT",date:"1 周前",installed:false,desc:"识别 npx、uvx 等 MCP server 启动缓存，区分可重建包与正在使用的依赖。",does:["识别 MCP 运行时缓存目录","标记运行中依赖为受保护","删除后下次启动自动重建"]},
+  {id:"agent-probe",name:"Agent 探测器",by:"社区贡献",short:"AP",color:"#10a37f",scope:"discover",kind:"agent",kindLabel:"Agent",ver:"v2.0.2",dl:"1.9k",lic:"Apache-2.0",date:"2 周前",installed:false,desc:"发现本机新装的 AI 代理及其组件目录，补上内置注册表尚未覆盖的路径。",does:["扫描常见安装位置","读取代理自报的缓存路径","只在本地生成清单"]},
+  {id:"risk-rules",name:"风险规则包",by:"Cache Clean 官方",short:"RR",color:"#d0453c",scope:"discover",kind:"rule",kindLabel:"规则",ver:"v1.4.0",dl:"2.6k",lic:"MIT",date:"5 天前",installed:true,desc:"补充凭据、令牌、SSH 密钥等敏感文件名规则，命中后自动标记为受保护。",does:["扩展受保护文件名匹配","对敏感目录提升风险级别","规则可逐条禁用"]},
+  {id:"trash-plus",name:"废纸篓增强",by:"社区贡献",short:"TP",color:"#2f9e73",scope:"discover",kind:"tool",kindLabel:"工具",ver:"v0.5.1",dl:"950",lic:"MIT",date:"11 天前",installed:false,desc:"清理前记录每个文件的原始路径与时间戳，撤销时按原位置恢复。",does:["记录原始路径与权限","按批次撤销","保留 30 天操作日志"]},
+  {id:"usage-view",name:"用量统计",by:"magpie 社区",short:"UV",color:"#8259cf",scope:"discover",kind:"tool",kindLabel:"工具",ver:"v0.3.0",dl:"588",lic:"MIT",date:"3 周前",installed:false,desc:"把每次扫描与清理汇总成本地图表，观察缓存增长趋势与代理占比。",does:["本地生成用量趋势","按代理拆分占用","不上传任何数据"]},
+  {id:"history-export",name:"历史导出",by:"社区贡献",short:"HE",color:"#c98a1e",scope:"discover",kind:"tool",kindLabel:"工具",ver:"v1.0.1",dl:"174",lic:"MIT",date:"1 个月前",installed:false,desc:"把清理记录导出为 CSV 或 JSON，便于留档与二次分析。",does:["导出清理记录","支持时间范围筛选","纯本地文件写入"]}
+];
+let pluginScope="discover", pluginKind="all", pluginQuery="", activePlugin=null;
+function updateInstalledCount(){
+  const n=plugins.filter(p=>p.installed).length;
+  const el=$('.nav-sub [data-plugin-tab="installed"] .n'); if(el)el.textContent=n;
+}
+function renderPlugins(){
+  const list=plugins.filter(p=>
+    (pluginScope==="builtin"?p.scope==="builtin":pluginScope==="installed"?p.installed:p.scope==="discover")&&
+    (pluginKind==="all"||p.kind===pluginKind)&&
+    (!pluginQuery||(p.name+p.by+p.desc).toLowerCase().includes(pluginQuery.toLowerCase()))
+  );
+  $("#pmAll").textContent=pluginScope==="installed"?plugins.filter(p=>p.installed).length:plugins.filter(p=>p.scope===pluginScope).length;
+  $("#pluginGrid").innerHTML=list.length?list.map(p=>`<div class="pm-card" data-plugin="${p.id}">
+    <div class="pm-top"><div class="pm-logo" style="background:${p.color}">${p.short}</div>
+      <div class="pm-who"><b>${p.name}</b><small>${p.by}</small></div>
+      <button class="pm-install ${p.installed?"installed":""}" data-install="${p.id}">${p.installed?"已安装":"安装"}</button></div>
+    <p class="pm-sum">${p.desc}</p>
+    <div class="pm-meta"><span class="pm-chip">${p.kindLabel}</span><span>↓ ${p.dl}</span><span>${p.ver}</span></div>
+  </div>`).join(""):`<div style="padding:40px;text-align:center;color:var(--text-3);border:1px dashed var(--border);border-radius:11px">没有匹配的插件</div>`;
+  $$(".pm-card").forEach(c=>c.onclick=e=>{
+    if(e.target.closest("[data-install]"))return;
+    openPlugin(c.dataset.plugin);
+  });
+  $$("[data-install]").forEach(b=>b.onclick=e=>{e.stopPropagation();toggleInstall(b.dataset.install)});
+  updateInstalledCount();
+}
+function toggleInstall(id){
+  const p=plugins.find(x=>x.id===id);if(!p)return;
+  if(p.scope==="builtin"){toast("内置插件不可卸载");return}
+  p.installed=!p.installed;renderPlugins();
+  if(activePlugin===id)fillPlugin(p);
+  toast(p.installed?`已安装 ${p.name}`:`已卸载 ${p.name}`);
+}
+function fillPlugin(p){
+  activePlugin=p.id;
+  $("#pmdLogo").textContent=p.short;$("#pmdLogo").style.background=p.color;
+  $("#pmdName").textContent=p.name;$("#pmdBy").textContent=p.scope==="builtin"?"Cache Clean 内置 · "+p.by:p.by;
+  $("#pmdVer").textContent=p.ver;$("#pmdDl").textContent=p.dl;$("#pmdLic").textContent=p.lic;$("#pmdDate").textContent=p.date;
+  $("#pmdDesc").textContent=p.desc;
+  $("#pmdTags").innerHTML=`<span class="pm-chip">${p.kindLabel}</span><span class="pm-chip">${p.scope==="builtin"?"内置":"社区"}</span><span class="pm-chip">无网络上报</span>`;
+  $("#pmdDoes").innerHTML=p.does.map(d=>`<li>${d}</li>`).join("");
+  const btn=$("#pmdInstall");btn.textContent=p.installed?"已安装":"安装";btn.className="pm-install "+(p.installed?"installed":"primary");
+}
+function openPlugin(id){const p=plugins.find(x=>x.id===id);if(!p)return;fillPlugin(p);$("#pluginOverlay").classList.add("open")}
+function closePlugin(){$("#pluginOverlay").classList.remove("open")}
+$$("[data-close-plugin]").forEach(b=>b.onclick=closePlugin);
+$("#pluginOverlay").onclick=e=>{if(e.target===$("#pluginOverlay"))closePlugin()};
+$("#pmdInstall").onclick=()=>toggleInstall(activePlugin);
+$$(".nav-sub button").forEach(b=>b.onclick=()=>{
+  pluginScope=b.dataset.pluginTab;
+  $$(".nav-sub button").forEach(x=>x.classList.toggle("on",x===b));
+  go("plugins");renderPlugins();
+});
+$("#pluginTabs").onclick=e=>{
+  const b=e.target.closest("[data-kind]");if(!b)return;
+  pluginKind=b.dataset.kind;
+  $$("#pluginTabs .pm-tab").forEach(x=>x.classList.toggle("on",x===b));renderPlugins();
+};
+$("#pluginSearch").oninput=e=>{pluginQuery=e.target.value;renderPlugins()};
+$("#mirrorToggle").onclick=()=>{$("#mirrorToggle .switch").classList.toggle("on");toast("镜像设置已切换")};
+$$("[data-check-updates],#addPlugin").forEach(b=>b.onclick=()=>toast(b.id==="addPlugin"?($("#pluginUrl").value.trim()?"已添加安装任务":"请输入包名或仓库地址"):"已是最新版本"));
+renderPlugins();
+
+/* ── overview ─────────────────────────────────────── */
+$("#agentLines").innerHTML=agents.map(a=>`<div class="agent-line">
+  <div class="agent-ico" style="background:${a.color}">${a.short}</div>
+  <div class="nm">${a.name}<small>${a.running?"运行中 · 部分缓存受保护":"未运行"}</small></div>
+  <div class="bar"><i style="width:${Math.round(parseFloat(a.size)*22)}%;background:${a.color}"></i></div>
+  <div class="sz">${a.size}</div></div>`).join("");
+
+/* ── review ───────────────────────────────────────── */
+$("#riskChips").innerHTML=Object.entries(riskMeta).map(([k,v])=>`<button class="chip" data-risk="${k}" aria-pressed="false"><i class="dot" style="background:${v.color}"></i>${v.label}</button>`).join("");
+$("#riskChips").insertAdjacentHTML("afterbegin",`<button class="chip" data-risk="all" aria-pressed="true">全部 ${candidates.length}</button>`);
+
+function renderRows(){
+  const list=candidates.filter(c=>
+    (activeRisk==="all"||c.risk===activeRisk)&&
+    (!query||(c.n+c.p+c.agent).toLowerCase().includes(query.toLowerCase()))
+  );
+  let html="";
+  if(groupBy==="none"){
+    html=list.map(rowHTML).join("");
+  }else{
+    const key=c=>groupBy==="risk"?c.risk:c.agent;
+    const groups=[...new Set(list.map(key))];
+    groups.forEach(g=>{
+      const items=list.filter(c=>key(c)===g);
+      const meta=groupBy==="risk"?riskMeta[g]:null;
+      html+=`<div class="group-label">${meta?`<i class="dot" style="background:${meta.color}"></i>${meta.label}`:`<i class="dot" style="background:${items[0].color}"></i>${g}`}<small>${items.length} 项 · ${fmt(items.reduce((s,c)=>s+c.size,0))}</small></div>`;
+      html+=items.map(rowHTML).join("");
+    });
+  }
+  $("#rows").innerHTML=html||`<div style="padding:40px;text-align:center;color:var(--text-3)">没有匹配的项目</div>`;
+  $("#reviewCount").textContent=`${list.length} 项 · ${groupBy==="risk"?"按风险分组":groupBy==="agent"?"按代理分组":"未分组"}`;
+  $$("#rows .row").forEach(r=>{
+    r.onclick=e=>{ if(e.target.closest(".cbx"))return; openDetail(+r.dataset.id); };
+    r.querySelector(".cbx").onclick=e=>{e.stopPropagation();toggleSel(+r.dataset.id)};
+  });
+  updateTotals();
+}
+function rowHTML(c){
+  const m=riskMeta[c.risk];
+  return `<div class="row ${selectedId===c.id?"is-active":""} ${c.locked?"is-locked":""}" data-id="${c.id}">
+    <div class="cbx ${c.sel?"on":""} ${c.locked?"disabled":""}">${iconCheck}</div>
+    <div class="cell-main"><b>${c.n}</b><code>${c.p}</code></div>
+    <div><span class="badge ${m.cls}"><i class="dot"></i>${m.label}</span></div>
+    <div class="agent-cell"><i class="dot" style="background:${c.color}"></i><span>${c.agent}</span></div>
+    <div class="sz">${fmt(c.size)}</div>
+    <div class="age">${c.age}</div></div>`;
+}
+function toggleSel(id){
+  const c=candidates.find(x=>x.id===id); if(!c||c.locked)return;
+  c.sel=!c.sel; renderRows(); if(selectedId===id)openDetail(id);
+}
+function openDetail(id){
+  selectedId=id; const c=candidates.find(x=>x.id===id), m=riskMeta[c.risk];
+  $("#reviewShell").classList.add("with-detail");
+  $("#detail").innerHTML=`<div class="detail-in">
+    <div class="detail-head"><b>项目详情</b><button class="icon-btn" data-close-detail><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <p class="detail-name">${c.n}</p>
+    <div class="badge ${m.cls}"><i class="dot"></i>${m.label}</div>
+    <div class="detail-path">${c.p}</div>
+    <dl class="kv"><dt>代理</dt><dd>${c.agent}</dd><dt>大小</dt><dd class="mono">${fmt(c.size)}</dd><dt>修改于</dt><dd>${c.age}</dd><dt>风险</dt><dd>${m.label}</dd></dl>
+    <div class="note ${c.locked?"lock":""}">${c.locked?"此项被锁定，无法选择或删除。":"删除后可自动重建；受保护文件不会包含在清理中。"}</div>
+    <div class="detail-actions"><button class="btn" ${c.locked?"disabled":""} data-detail-toggle>${c.sel?"从清理中排除":"加入清理"}</button><button class="btn ghost" data-close-detail>关闭</button></div>
+  </div>`;
+  $$("[data-close-detail]").forEach(b=>b.onclick=closeDetail);
+  $("[data-detail-toggle]")?.addEventListener("click",()=>toggleSel(id));
+  renderRows();
+}
+function closeDetail(){selectedId=null;$("#reviewShell").classList.remove("with-detail");$("#detail").innerHTML=`<div class="detail-empty">选择一项查看详情</div>`;renderRows()}
+
+$("#filterInput").oninput=e=>{query=e.target.value;renderRows()};
+$("#groupSelect").onchange=e=>{groupBy=e.target.value;renderRows()};
+$("#riskChips").onclick=e=>{const b=e.target.closest("[data-risk]");if(!b)return;activeRisk=b.dataset.risk;$$("#riskChips .chip").forEach(c=>c.setAttribute("aria-pressed",String(c===b)));renderRows()};
+
+function updateTotals(){
+  const sel=candidates.filter(c=>c.sel);
+  $("#selCount").textContent=sel.length;
+  $("#selSize").textContent=fmt(sel.reduce((s,c)=>s+c.size,0));
+  $("#statusHint").textContent=sel.length?"受保护与锁定项已自动排除":"尚未选择任何项目";
+  syncOverview();
+}
+function syncOverview(){
+  const total=candidates.reduce((s,c)=>s+c.size,0);
+  const sel=candidates.filter(c=>c.sel);
+  const sum=risk=>candidates.filter(c=>c.risk===risk).reduce((s,c)=>s+c.size,0);
+  const parts=[["safe","安全"],["confirm","待确认"],["regret","可再生"],["sensitive","敏感"],["unknown","未识别"]];
+  $("#ovHero").innerHTML=fmt(total).replace(/ (GB|MB|KB)$/,"<small>$1</small>");
+  $("#ovSub").innerHTML=`来自 <b>${candidates.length}</b> 个缓存项 · 其中 <b>${sel.length}</b> 项已默认选中`;
+  $("#ovDist").innerHTML=parts.map(([k])=>`<span style="width:${(sum(k)/total*100).toFixed(1)}%;background:${riskMeta[k].color}"></span>`).join("");
+  $("#ovLegend").innerHTML=parts.map(([k,label])=>`<div><i class="dot" style="background:${riskMeta[k].color}"></i>${label} ${fmt(sum(k))}</div>`).join("");
+  const selSize=sel.reduce((s,c)=>s+c.size,0),prot=sum("protected"),locked=candidates.filter(c=>c.locked).length;
+  $("#ovSelSize").textContent=fmt(selSize);$("#ovSelBar").style.width=(selSize/total*100)+"%";
+  $("#ovProtSize").textContent=fmt(prot);$("#ovProtBar").style.width=(prot/total*100)+"%";
+  $("#ovLocked").textContent=locked;$("#ovLockBar").style.width=(locked/candidates.length*100)+"%";
+  $("#ovRelease").textContent=fmt(selSize);
+  $("#ovRemain").textContent=(42-selSize/1e9).toFixed(1)+" GB";
+}
+
+/* ── agents ───────────────────────────────────────── */
+$("#agentGrid").innerHTML=agents.map(a=>`<div class="card agent-card">
+  <div class="agent-card__top"><div class="agent-card__ico" style="background:${a.color}">${a.short}</div><div><div class="agent-card__nm">${a.name}<small>${a.id}</small></div></div><span class="status ${a.running?"on":""}">${a.running?"运行中":"未运行"}</span></div>
+  <div class="agent-card__size">${a.size}</div><div class="agent-card__sub">缓存占用 · ${a.comps.length} 个组件</div>
+  ${a.comps.map(c=>`<div class="comp"><span>${c[0]}</span><b>${c[1]}</b></div>`).join("")}
+  <button class="btn" data-agent-view="${a.id}">查看缓存明细</button>
+</div>`).join("");
+$$("[data-agent-view]").forEach(b=>b.onclick=()=>go("review"));
+
+/* ── settings modal ───────────────────────────────── */
+const settingNames={clean:"通用",interaction:"交互",capability:"系统能力",about:"关于"};
+const switchDefaults=[...document.querySelectorAll("[data-switch]")].map(s=>s.classList.contains("on"));
+const segDefaults=[...document.querySelectorAll("[data-seg]")].map(s=>[...s.querySelectorAll("button")].findIndex(b=>b.getAttribute("aria-pressed")==="true"));
+function setPanel(p){
+  $$(".settings-side .side-item").forEach(b=>b.classList.toggle("on",b.dataset.panel===p));
+  $$("[data-panel-body]").forEach(b=>b.classList.toggle("active",b.dataset.panelBody===p));
+  $("#settingsCrumb").textContent=settingNames[p]||"通用";
+}
+function openSettings(p="clean"){
+  $("#settingsSearch").value="";
+  $$(".settings-side .side-item, .settings-side .set-group-label").forEach(b=>b.style.display="");
+  setPanel(p);$("#settingsOverlay").classList.add("open");
+}
+function closeSettings(){$("#settingsOverlay").classList.remove("open")}
+$$("[data-open-settings]").forEach(b=>b.onclick=()=>openSettings(b.dataset.panel||"clean"));
+$$("[data-close-settings]").forEach(b=>b.onclick=closeSettings);
+$("#settingsOverlay").onclick=e=>{if(e.target===$("#settingsOverlay"))closeSettings()};
+$$(".settings-side .side-item").forEach(b=>b.onclick=()=>setPanel(b.dataset.panel));
+$("#settingsSearch").oninput=e=>{
+  const q=e.target.value.trim().toLowerCase();
+  $$(".settings-side .side-item").forEach(b=>b.style.display=(!q||b.textContent.toLowerCase().includes(q))?"":"none");
+  $$(".settings-side .set-group-label").forEach(l=>{
+    let s=l.nextElementSibling, any=false;
+    while(s&&!s.classList.contains("set-group-label")){
+      if(s.classList.contains("side-item")&&s.style.display!=="none")any=true;
+      s=s.nextElementSibling;
+    }
+    l.style.display=any?"":"none";
+  });
+};
+$("#resetSettings").onclick=()=>{
+  $$("[data-switch]").forEach((s,i)=>s.classList.toggle("on",switchDefaults[i]));
+  $$("[data-seg]").forEach((s,i)=>s.querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-pressed",String(j===segDefaults[i]))));
+  toast("已恢复默认设置");
+};
+$$("[data-seg]").forEach(seg=>seg.onclick=e=>{const b=e.target.closest("button");if(!b)return;seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));toast("设置已保存")});
+$$("[data-switch]").forEach(s=>s.onclick=()=>{s.classList.toggle("on");toast("设置已保存")});
+
+/* ── palette ──────────────────────────────────────── */
+const commands=[
+  {g:"跳转",t:"概览",k:"⌘ 1",a:()=>go("overview")},
+  {g:"跳转",t:"缓存明细",k:"⌘ 2",a:()=>go("review")},
+  {g:"跳转",t:"代理",k:"⌘ 3",a:()=>go("agents")},
+  {g:"跳转",t:"清理记录",k:"⌘ 4",a:()=>go("history")},
+  {g:"跳转",t:"插件",k:"⌘ 5",a:()=>go("plugins")},
+  {g:"跳转",t:"设置",k:"⌘ ,",a:()=>{closePalette();openSettings()}},
+  {g:"操作",t:"折叠 / 展开侧边栏",k:"",a:()=>{closePalette();$("#collapseBtn").click()}},
+  {g:"操作",t:"重新扫描",k:"⌘ R",a:()=>{rescan();closePalette()}},
+  {g:"操作",t:"清理所选项目",k:"⌘ ↵",a:()=>{closePalette();openConfirm()}},
+  {g:"操作",t:"只显示安全项",k:"",a:()=>{activeRisk="safe";$$("#riskChips .chip").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.risk==="safe")));renderRows();go("review");closePalette()}}
+];
+function renderPalette(q=""){
+  const list=commands.filter(c=>c.t.includes(q));
+  let html="",last="";
+  list.forEach(c=>{if(c.g!==last){html+=`<div class="pgroup">${c.g}</div>`;last=c.g}html+=`<div class="pitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>${c.t}</span><span class="right">${c.k}</span></div>`});
+  $("#paletteBody").innerHTML=html||`<div style="padding:24px;text-align:center;color:var(--text-3)">无匹配命令</div>`;
+  $$("#paletteBody .pitem").forEach((el,i)=>el.onclick=()=>list[i].a());
+}
+function openPalette(){renderPalette($("#paletteInput").value="");$("#paletteOverlay").classList.add("open");setTimeout(()=>$("#paletteInput").focus(),0)}
+function closePalette(){$("#paletteOverlay").classList.remove("open")}
+$$("[data-open-palette]").forEach(b=>b.onclick=openPalette);
+$("#paletteOverlay").onclick=e=>{if(e.target===$("#paletteOverlay"))closePalette()};
+$("#paletteInput").oninput=e=>renderPalette(e.target.value);
+
+/* ── confirm / clean / toast ──────────────────────── */
+function openConfirm(){
+  const sel=candidates.filter(c=>c.sel); if(!sel.length){toast("请先选择项目");return}
+  $("#mCount").textContent=sel.length;$("#mSize").textContent=fmt(sel.reduce((s,c)=>s+c.size,0));
+  $("#mList").innerHTML=sel.slice(0,5).map(c=>`<div class="confirm-item"><span>${c.n} · ${c.p}</span><b>${fmt(c.size)}</b></div>`).join("")+(sel.length>5?`<div class="confirm-item"><span>以及另外 ${sel.length-5} 项…</span><b></b></div>`:"");
+  $("#confirmOverlay").classList.add("open");
+}
+$$("[data-open-confirm]").forEach(b=>b.onclick=openConfirm);
+$$("[data-close-confirm]").forEach(b=>b.onclick=()=>$("#confirmOverlay").classList.remove("open"));
+$("#confirmOverlay").onclick=e=>{if(e.target===$("#confirmOverlay"))$("#confirmOverlay").classList.remove("open")};
+$("[data-do-clean]").onclick=()=>{
+  $("#confirmOverlay").classList.remove("open");
+  const n=candidates.filter(c=>c.sel).length,sz=fmt(candidates.filter(c=>c.sel).reduce((s,c)=>s+c.size,0));
+  candidates.forEach(c=>{if(c.sel)c.sel=false});
+  renderRows();toast(`已清理 ${n} 项 · ${sz}`);
+};
+let toastTimer;
+function toast(msg){$("#toastText").textContent=msg;$("#toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").classList.remove("show"),4500)}
+$("#toastUndo").onclick=()=>{$("#toast").classList.remove("show");toast("已撤销，项目已恢复")};
+
+function rescan(){const a=$("#scanAge");a.textContent="正在扫描…";setTimeout(()=>{a.textContent="扫描于 刚刚";toast(`扫描完成 · ${candidates.length} 项`)},900)}
+$$("[data-rescan]").forEach(b=>b.onclick=rescan);
+
+/* keyboard */
+document.addEventListener("keydown",e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPalette();return}
+  if(e.key==="Escape"){closePalette();closeSettings();closePlugin();$("#confirmOverlay").classList.remove("open");closeDetail();return}
+  if(e.key==="/"&&$("#settingsOverlay").classList.contains("open")&&!$("#paletteOverlay").classList.contains("open")&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)){e.preventDefault();$("#settingsSearch").focus();return}
+  if((e.metaKey||e.ctrlKey)&&e.key=== ","){e.preventDefault();openSettings();return}
+  if((e.metaKey||e.ctrlKey)&&/^[1-5]$/.test(e.key)){e.preventDefault();go(["overview","review","agents","history","plugins"][+e.key-1])}
+});
+
+/* init */
+renderRows();renderPalette();
+</script>
+</body>
+</html>

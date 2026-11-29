@@ -70,6 +70,26 @@ func TestAuthorize_UnknownNeverSelectable(t *testing.T) {
 	}
 }
 
+// TestAuthorize_MeasureOnlyNeverSelectable 是策略 B 的执行侧锁定：模型权重
+// （Ollama/HF/LM Studio/oMLX）即便已拿到确认令牌、有 trash capability、路径安全
+// 且不在运行中，也必须被 Skip。它保证模型权重永远到不了 executor，从而不存在
+// "手删 blob/manifest 破坏 digest 索引"的路径 —— 本体只测量 + 引导官方命令。
+func TestAuthorize_MeasureOnlyNeverSelectable(t *testing.T) {
+	a := New(guard(t), baseIn())
+	d := a.Authorize(cand(domain.RiskMeasureOnly))
+	if d.Effect != Skip {
+		t.Fatalf("measure-only 必须被 Skip，got %v (%s)", d.Effect, d.Reason)
+	}
+	// 硬删模式下同样被拒（不能绕过）。
+	in := baseIn()
+	in.Mode = ModeHardDelete
+	in.Granted[CapHardDelete] = true
+	a2 := New(guard(t), in)
+	if d2 := a2.Authorize(cand(domain.RiskMeasureOnly)); d2.Effect != Skip {
+		t.Fatalf("measure-only 在硬删模式下也必须被 Skip，got %v", d2.Effect)
+	}
+}
+
 func TestAuthorize_LockedSkips(t *testing.T) {
 	c := cand(domain.RiskSafe)
 	c.Locked = true

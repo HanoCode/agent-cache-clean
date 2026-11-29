@@ -36,14 +36,23 @@ const (
 	// RiskUnknown：看起来与 AI 相关但没有匹配规则。连同大小一起列出，
 	// 不隐藏任何东西，但绝不作为清理项提供。
 	RiskUnknown Risk = "unknown"
+
+	// RiskMeasureOnly：模型权重 / 共享 blob 层（Ollama、Hugging Face、LM Studio、
+	// oMLX）。它们是磁盘上最大的可回收池，但**绝不通过路径删除**：Ollama 的
+	// blobs/manifests 有 digest 索引且被多 tag 共享，硬链接层被多工具引用 —— 手删
+	// 会破坏索引或误删保留模型。策略 B：本体只做**只读测量 + 引导官方命令**
+	// （如 `ollama rm` / `hf cache rm`），由用户在终端自行执行。因此它和
+	// protected/unknown 一样在 domain 层结构性不可勾选，从根上杜绝它进入
+	// policy→clean 删除流水线。
+	RiskMeasureOnly Risk = "measure_only"
 )
 
 // Selectable 报告某个风险等级是否允许被用户勾选。
-// Protected 和 Unknown 在结构上不可勾选 —— 这一约束在这里、在 domain 层
-// 强制执行，从而任何 UI 或 CLI 路径都无法意外解锁它们。
+// Protected、Unknown 和 MeasureOnly 在结构上不可勾选 —— 这一约束在这里、在
+// domain 层强制执行，从而任何 UI 或 CLI 路径都无法意外解锁它们。
 func (r Risk) Selectable() bool {
 	switch r {
-	case RiskProtected, RiskUnknown:
+	case RiskProtected, RiskUnknown, RiskMeasureOnly:
 		return false
 	default:
 		return true
@@ -117,6 +126,12 @@ type Target struct {
 	// RunSafe 标记一个即便所属 agent 进程正在运行也可以删除的 target
 	// —— 专用于真正安全的临时目录。
 	RunSafe bool
+
+	// OfficialCommand 是策略 B（见 docs/FEATURE_REQUEST_REVIEW.md §0）的 UI 引导。
+	// 对 measure-only 目标（模型权重、共享 blob 层），本工具绝不路径删除，只读测量后
+	// 把清理动作交给官方 CLI。此字段存放那条可一键复制的官方命令（如 "ollama rm <model>"）。
+	// 它是纯展示字符串：宿主没有任何执行它的代码路径，与"无任意代码执行"不变量一致。
+	OfficialCommand string
 }
 
 // AgentComponent 把同一个 agent 下同一类可清理数据归为一组
@@ -196,6 +211,18 @@ type Candidate struct {
 	Size  int64
 	Files int
 
+	// SharedSize 是 Size 中因硬链接被同一棵树内其他路径引用、删除该候选项后
+	// **不会**真正释放的字节数。可回收量是 Size - SharedSize。
+	//
+	// 典型来源是 Hugging Face hub：一个 blob 文件被硬链接进 blobs/ 和多个
+	// snapshots/<rev>/ 目录。朴素地逐文件累加会把同一 inode 算多次，从而**高估**
+	// 可释放空间。sizeTree 按 inode 去重后，重复出现的那部分计入 SharedSize。
+	//
+	// 在没有稳定 inode 的平台（Windows，HasInode=false）上，去重被跳过，
+	// SharedSize 恒为 0 —— 此时 Size 是"逐文件累加"的诚实上界，只是没有硬链
+	// 修正。UI 应把 SharedSize > 0 渲染为"其中 X 共享、删除不会释放"。
+	SharedSize int64
+
 	ModTime   time.Time
 	AgeBucket AgeBucket
 
@@ -213,6 +240,12 @@ type Candidate struct {
 	// （仅限真正安全的临时目录）。policy 层读取它来决定是否施加
 	// 运行中进程锁。
 	RunSafe bool
+
+	// OfficialCommand 是策略 B 的 UI 引导（docs/FEATURE_REQUEST_REVIEW.md §0）：
+	// 对 RiskMeasureOnly 目标携带一条可一键复制的官方清理命令（如 "ollama rm <model>"）。
+	// 它是纯展示字符串——宿主没有任何执行它的代码路径；命令由用户在用户自己的
+	// shell 里跑，与"无任意代码执行"不变量一致。
+	OfficialCommand string
 }
 
 // FileIdentity 是某条路径在磁盘上的身份，在 plan 冻结时捕获，

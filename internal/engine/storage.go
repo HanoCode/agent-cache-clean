@@ -147,6 +147,10 @@ func rollup(n *StorageNode) (int64, int, domain.Risk, bool) {
 func riskRank(r domain.Risk) int {
 	switch r {
 	case domain.RiskProtected:
+		return 6
+	case domain.RiskMeasureOnly:
+		// 模型权重层：结构性不可删（只测量），与 protected 同属"最需上浮呈现"，
+		// 排在 protected 之下、sensitive 之上。
 		return 5
 	case domain.RiskSensitive:
 		return 4

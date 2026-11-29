@@ -299,6 +299,8 @@ input{font:inherit;color:inherit}
 .r-conf{background:var(--confirm-soft);color:var(--confirm)}
 .r-prot{background:var(--prot-soft);color:var(--prot)}
 .r-unk{background:rgba(176,180,186,.16);color:var(--unknown)}
+/* 只测量：模型权重层只读呈现 + 引导官方命令，绝不删除。复用灰色系。 */
+.r-meas{background:rgba(176,180,186,.16);color:var(--unknown)}
 
 .kind{font-size:11px;font-weight:700;color:var(--ink-2);padding:3px 9px;border-radius:7px;background:var(--active);white-space:nowrap}
 .atag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--ink)}

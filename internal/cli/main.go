@@ -18,7 +18,6 @@ import (
 
 	"github.com/HanoCode/agent-cache-clean/internal/engine"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
-	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/registry"
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 )
@@ -44,8 +43,6 @@ func Main(args []string) int {
 		return cmdHistory(args[1:])
 	case "undo":
 		return cmdUndo(args[1:])
-	case "plugins":
-		return cmdPlugins(args[1:])
 	case "schema":
 		return cmdSchema()
 	case "version":
@@ -75,8 +72,6 @@ Commands:
                     --hard permanently deletes instead (DANGEROUS, opt-in).
   history           list past cleanups and whether each is still reversible
   undo              restore a cleanup from the trash
-  plugins <cmd>     manage plugin packages (see 'plugins help')
-                    list | validate | dir | install | uninstall | update | market | enable | disable
   schema            print the machine-readable command surface
   version           print the version
 
@@ -86,13 +81,6 @@ Safety:
   (never hard-deletes unless --hard is also passed). Every clean is recorded
   for undo. If the trash backend is unavailable, clean refuses rather than
   falling back to a hard delete.
-
-  Plugins can only ADD or TIGHTEN agent rules — never weaken them. A native
-  plugin runs in an isolated subprocess and has NO deletion authority; every
-  deletion still goes through clean. Only 'plugins install' (market/https),
-  'plugins update' and 'plugins market refresh' touch the network — and only
-  when you type them. Nothing is ever sent in the background, and no scanned
-  path or file content is ever uploaded. See plugins.md.
 
 Exit codes:
   0 success   2 bad flag   3 unknown command   4 operation error   5 clean refused
@@ -120,7 +108,7 @@ func cmdAgents(args []string) int {
 	}
 
 	env := paths.OS()
-	reg := plugin.LoadFromEnv(env).Build(env)
+	reg := registry.Builtins(env)
 
 	var list []*registry.Agent
 	if *all {
@@ -166,7 +154,7 @@ func cmdScan(args []string) int {
 	}
 
 	env := paths.OS()
-	reg := plugin.LoadFromEnv(env).Build(env)
+	reg := registry.Builtins(env)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()

@@ -7,14 +7,15 @@
  * consumers if needed.
  */
 
-/** Five-tier risk plus unknown. Mirrors domain.Risk. */
+/** Six-tier risk plus unknown. Mirrors domain.Risk. */
 export type Risk =
   | "protected"
   | "sensitive"
   | "regret"
   | "confirm"
   | "safe"
-  | "unknown";
+  | "unknown"
+  | "measure_only";
 
 /** What a piece of data IS. Mirrors domain.Kind. */
 export type Kind =
@@ -53,6 +54,8 @@ export interface Candidate {
   displayPath: string;
   risk: Risk;
   size: number;
+  /** Bytes of `size` that are hardlinked elsewhere in the tree and won't be freed on delete. */
+  sharedSize: number;
   files: number;
   modTime: string;
   ageBucket: AgeBucket;
@@ -62,6 +65,8 @@ export interface Candidate {
   description: string;
   /** Target opted into cleaning while its agent runs (safe temp only). */
   runSafe: boolean;
+  /** Strategy B: copyable official cleanup command for measure-only targets. Never executed by the host. */
+  officialCommand: string;
 }
 
 /** An installed AI agent, as the sidebar and per-agent view render it. */
@@ -165,4 +170,5 @@ export const RISK_META: Record<
   confirm: { label: "待确认", emoji: "🟠", cls: "r-conf", selectable: true, selected: false },
   safe: { label: "安全", emoji: "🟢", cls: "r-safe", selectable: true, selected: true },
   unknown: { label: "未识别", emoji: "⚪", cls: "r-unk", selectable: false, selected: false },
+  measure_only: { label: "只测量", emoji: "📏", cls: "r-meas", selectable: false, selected: false },
 };

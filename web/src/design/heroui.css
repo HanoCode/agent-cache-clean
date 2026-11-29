@@ -1,0 +1,48 @@
+/*
+ * HeroUI v3 + Tailwind CSS v4 entry.
+ * Import order is required: Tailwind first, then HeroUI styles.
+ */
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  html {
+    font-size: 14px;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  :root {
+    --radius: 0.375rem;
+    --border-width: 1px;
+    --field-border-width: 1px;
+    --field-border: var(--border);
+  }
+}
+
+/* Compact density: no heavy weight, smaller cards, thin solid edges. */
+.font-semibold,
+.font-bold,
+strong,
+b {
+  font-weight: 500;
+}
+
+.card {
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+}
+
+.button,
+.chip {
+  border-radius: 0.375rem;
+}

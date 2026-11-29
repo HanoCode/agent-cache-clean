@@ -45,6 +45,8 @@ func Builtins(env paths.Env) *Registry {
 	defs = append(defs, mcpDef())
 	defs = append(defs, codegraphDef())
 	defs = append(defs, depCacheDef())
+	// 跨工具的本地模型权重层（策略 B：只测量 + 引导官方命令，绝不路径删除）。
+	defs = append(defs, modelCacheDef())
 
 	agents := make([]*Agent, 0, len(defs))
 	byID := make(map[string]*Agent, len(defs))
@@ -62,11 +64,8 @@ func Builtins(env paths.Env) *Registry {
 // All 返回显示顺序中的每一个内置 agent。
 func (r *Registry) All() []*Agent { return r.agents }
 
-// Agents 是 All 的别名，为兼容 plugin.Registry 而提供。
-func (r *Registry) Agents() []*Agent { return r.agents }
-
 // NewFromAgents 从一个已解析好的 agent 切片构建 Registry。
-// 插件系统用它来组装合并后的定义。调用方负责为每个 agent 设置 AbsHome。
+// 调用方负责为每个 agent 设置 AbsHome。
 func NewFromAgents(agents []*Agent) *Registry {
 	byID := make(map[string]*Agent, len(agents))
 	for _, a := range agents {
@@ -382,6 +381,9 @@ func depCacheDef() domain.Agent {
 				Targets: []domain.Target{{
 					ID: "cacache", RelPath: "~/.npm/_cacache", Kind: domain.TargetContents,
 					Risk: domain.RiskSafe, Description: "npm 包缓存，删除后按需重新下载",
+				}, {
+					ID: "npm-logs", RelPath: "~/.npm/_logs", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "npm 运行日志，删除后按需重新生成",
 				}},
 			},
 			{
@@ -389,6 +391,131 @@ func depCacheDef() domain.Agent {
 				Targets: []domain.Target{{
 					ID: "uv", RelPath: "~/.cache/uv", Kind: domain.TargetContents,
 					Risk: domain.RiskSafe, Description: "uv/pip 包缓存；很多 Python MCP server 用它启动",
+				}, {
+					ID: "uv-logs", RelPath: "~/.cache/uv/_logs", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "uv 运行日志",
+				}},
+			},
+			{
+				ID: "pnpm", Label: "pnpm 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "pnpm-store", RelPath: "Library/Caches/pnpm", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "pnpm 依赖缓存和 store；删除后按需重新安装",
+				}},
+			},
+			{
+				ID: "yarn", Label: "Yarn 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "yarn-cache", RelPath: "Library/Caches/Yarn", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Yarn 缓存，删除后按需重新安装",
+				}, {
+					ID: "yarn-berry-cache", RelPath: ".yarn/berry/cache", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Yarn Berry 缓存，删除后按需重新构建",
+				}},
+			},
+			{
+				ID: "bun", Label: "Bun 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "bun-cache", RelPath: ".bun/install/cache", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Bun 缓存，删除后按需重新构建",
+				}},
+			},
+			{
+				ID: "cargo", Label: "Cargo 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "cargo-registry-cache", RelPath: ".cargo/registry/cache", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Cargo  registry 缓存，删除后按需重新下载",
+				}, {
+					ID: "cargo-registry-src", RelPath: ".cargo/registry/src", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Cargo 源码缓存，删除后按需重新下载",
+				}, {
+					ID: "cargo-git-checkouts", RelPath: ".cargo/git/checkouts", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Cargo git checkouts 缓存，删除后按需重新克隆",
+				}},
+			},
+			{
+				ID: "go-build", Label: "go-build 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "go-build", RelPath: "Library/Caches/go-build", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Go build 缓存，删除后按需重新 build",
+				}},
+			},
+			{
+				ID: "pip", Label: "pip 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "pip-cache", RelPath: "Library/Caches/pip", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "pip 包缓存，删除后按需重新下载",
+				}, {
+					ID: "uv", RelPath: "~/.cache/uv", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "uv/pip 包缓存；很多 Python MCP server 用它启动",
+				}},
+			},
+			{
+				ID: "xcode-deriveddata", Label: "Xcode DerivedData", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "deriveddata", RelPath: "Library/Developer/Xcode/DerivedData", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Xcode 编译缓存，删除后按需重新编译",
+				}, {
+					ID: "xcode-caches", RelPath: "Library/Caches/com.apple.dt.Xcode", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Xcode 附加缓存，删除后按需重新生成",
+				}},
+			},
+			{
+				ID: "playwright", Label: "Playwright 缓存", Kind: domain.KindDepCache,
+				Targets: []domain.Target{{
+					ID: "ms-playwright", RelPath: "Library/Caches/ms-playwright", Kind: domain.TargetContents,
+					Risk: domain.RiskSafe, Description: "Playwright 浏览器缓存，删除后按需重新启动浏览器",
+				}},
+			},
+		},
+	}
+}
+
+// modelCache 建模跨工具的本地模型权重 / 共享 blob 层（策略 B：measure-only）。
+//
+// 它们是磁盘上最大的可回收池，但**绝不经路径删除**：Ollama 的 blobs/manifests 有
+// digest 索引且被多 tag 共享，HF 的 hub 用硬链接跨仓库共享 blob —— 手删会破坏
+// 索引或误删保留模型。因此每个组件都是 RiskMeasureOnly：本体只做只读测量 +
+// 在 UI 里引导官方命令（ollama rm / hf cache rm），由用户在终端自行执行。
+//
+// Home 为 "~"：这些是跨工具的缓存层，没有单一的应用 home；每个组件用绝对
+// RelPath（"~/..."）定位。HF 的 hub 用 TargetContents 逐仓库呈现体积，便于
+// 用户判断哪个模型占得最多（但不提供删除）。
+func modelCacheDef() domain.Agent {
+	return domain.Agent{
+		ID: "modelcache", Name: "模型权重", Icon: "M", Color: "#5f6a85",
+		Home: "~",
+		Components: []domain.AgentComponent{
+			{
+				ID: "ollama", Label: "Ollama 模型", Kind: domain.KindModel,
+				Targets: []domain.Target{{
+					ID: "models", RelPath: "~/.ollama/models", Kind: domain.TargetContents,
+					Risk:        domain.RiskMeasureOnly,
+					Description: "本地模型权重（blobs/manifests）。只测量、不删除：请用 `ollama rm <model>` 清理，手删会破坏 digest 索引",
+				}},
+			},
+			{
+				ID: "lmstudio", Label: "LM Studio 模型", Kind: domain.KindModel,
+				Targets: []domain.Target{{
+					ID: "models", RelPath: "~/.cache/lm-studio", Kind: domain.TargetContents,
+					Risk:        domain.RiskMeasureOnly,
+					Description: "LM Studio 模型与 KV 缓存。只测量、不删除：请在 LM Studio 应用内管理",
+				}},
+			},
+			{
+				ID: "hf", Label: "Hugging Face Hub", Kind: domain.KindModel,
+				Targets: []domain.Target{{
+					ID: "hub", RelPath: "~/.cache/huggingface/hub", Kind: domain.TargetContents,
+					Risk:        domain.RiskMeasureOnly,
+					Description: "HF 模型缓存（跨仓库硬链接共享 blob）。只测量、不删除：请用 `hf cache rm` 清理，之后 `hf cache prune` 清孤立数据",
+				}},
+			},
+			{
+				ID: "omlx", Label: "oMLX 模型 (Mac)", Kind: domain.KindModel,
+				Targets: []domain.Target{{
+					ID: "cache", RelPath: "~/.omlx/cache", Kind: domain.TargetContents,
+					Risk:        domain.RiskMeasureOnly,
+					Description: "oMLX 缓存（曾观测到数十 GB）。只测量、不删除：请在 oMLX 内管理",
 				}},
 			},
 		},

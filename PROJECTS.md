@@ -44,10 +44,9 @@ These are enforced in code and must never be weakened:
 | M | Scope | Status |
 |---|---|---|
 | M0 | Core engine: domain, paths, safety, registry, read-only scan, AI-first CLI | ✅ done, tested |
-| M1 | Governance scaffolding, permission/policy layer, trash backends, plan + clean + undo | 🚧 in progress |
-| M2 | Wails GUI + menu-bar tray (the experience mock as React) | ⏳ |
-| M3 | Plugin system (declarative `agents.d/` + native `pluginrt`) | ⏳ |
-| M4 | Resident tray, low-disk guard, advisor (optional AI) | ⏳ |
+| M1 | Governance scaffolding, permission/policy layer, trash backends, plan + clean + undo | ✅ done, tested |
+| M2 | Wails GUI + menu-bar tray (the experience mock as React) | ✅ done, tested |
+| M4 | Resident tray, low-disk guard, advisor (optional AI) | ✅ done (guard + notify wired to resident tray) |
 | M5 | Packaging + signing (macOS notarize, Windows Authenticode) | ⏳ |
 
 ## Owners & channels

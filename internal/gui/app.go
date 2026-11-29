@@ -23,8 +23,8 @@ import (
 	"github.com/HanoCode/agent-cache-clean/internal/history"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
 	"github.com/HanoCode/agent-cache-clean/internal/plan"
-	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/policy"
+	"github.com/HanoCode/agent-cache-clean/internal/registry"
 	"github.com/HanoCode/agent-cache-clean/internal/scan"
 	"github.com/HanoCode/agent-cache-clean/internal/trash"
 )
@@ -73,7 +73,7 @@ func (a *App) Scan() (engine.ScanJSON, error) {
 	ctx, cancel := a.ctxOrTimeout()
 	defer cancel()
 
-	reg := plugin.LoadFromEnv(a.env).Build(a.env)
+	reg := registry.Builtins(a.env)
 	sc := scan.New(scan.Options{Env: a.env, Workers: 8})
 	res, err := sc.Run(ctx, reg, nil)
 	if err != nil {
@@ -266,7 +266,7 @@ func (a *App) Storage() (engine.StorageNode, error) {
 	ctx, cancel := a.ctxOrTimeout()
 	defer cancel()
 
-	reg := plugin.LoadFromEnv(a.env).Build(a.env)
+	reg := registry.Builtins(a.env)
 	sc := scan.New(scan.Options{Env: a.env, Workers: 8})
 	res, err := sc.Run(ctx, reg, nil)
 	if err != nil {

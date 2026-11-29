@@ -12,9 +12,11 @@ package scan
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +139,12 @@ func (s *Scanner) scanTarget(ctx context.Context, a *registry.Agent, comp domain
 	}
 	root := s.opts.Env.ResolveUnder(a.AbsHome, tgt.RelPath)
 
+	// TargetGlob 的 RelPath 是一个 glob 模式（含 * 等元字符），对它做 os.Stat
+	// 必然失败——因此必须在 stat 之前分流。匹配本身在 scanGlob 里完成。
+	if tgt.Kind == domain.TargetGlob {
+		return s.scanGlob(ctx, a, comp, tgt, root, "")
+	}
+
 	fi, err := os.Stat(root)
 	if err != nil {
 		// 路径不存在不算错误——该 agent 只是没有这份数据而已。
@@ -158,20 +166,291 @@ func (s *Scanner) scanTarget(ctx context.Context, a *registry.Agent, comp domain
 
 	case domain.TargetDirectory:
 		// 计算整个子树的大小（链接会在 sizeTree 内部被跳过）。
-		size, files, serr := s.sizeTree(root)
+		size, files, sharedSize, serr := s.sizeTree(root)
 		fi = statWithSize(fi, size)
 		c := s.candidate(a, comp, tgt, root, fi, false, reason)
 		c.Files = files
+		c.SharedSize = sharedSize
 		return []domain.Candidate{c}, serr
 
 	case domain.TargetContents:
 		return s.scanContents(ctx, a, comp, tgt, root, reason)
 
+	case domain.TargetGlob:
+		return s.scanGlob(ctx, a, comp, tgt, root, reason)
+
+	case domain.TargetStaleVersions:
+		return s.scanStaleVersions(ctx, a, comp, tgt, root, reason)
+
 	default:
-		// TargetGlob / TargetStaleVersions 将在 M2 引入；在 M0 阶段我们把根路径
-		// 作为单个候选抛出，以免任何内容被悄悄丢弃。
+		// 未知 Kind：保守地把根路径作为单个候选抛出，以免任何内容被悄悄丢弃。
 		return []domain.Candidate{s.candidate(a, comp, tgt, root, fi, false, reason)}, nil
 	}
+}
+
+// scanGlob 把 RelPath 当作相对于 agent home 的 glob 模式，对每个匹配项各发一个
+// 叶子候选（与 scanContents 相同的"逐个子项"形状），从而复用整条 plan→clean 链。
+//
+// 安全：走 filepath.Glob（只做词法匹配，不跟随链接穿越），且每个匹配项随后仍要
+// 过 finalize 里的 guard.Judge + sizeTree（绝不跟随链接），因此 glob 不会成为越狱
+// 通道。模式不匹配任何路径不算错误——该 agent 只是没有这份数据而已。
+func (s *Scanner) scanGlob(ctx context.Context, a *registry.Agent, comp domain.AgentComponent, tgt domain.Target, pattern, rootReason string) ([]domain.Candidate, []ScanError) {
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		// 语法错误的模式：报为扫描错误，而不是悄悄吞掉。
+		return nil, []ScanError{{Path: pattern, Err: fmt.Errorf("scan glob %q: %w", pattern, err)}}
+	}
+
+	var (
+		out  []domain.Candidate
+		errs []ScanError
+	)
+	for _, m := range matches {
+		if err := ctx.Err(); err != nil {
+			return out, errs
+		}
+		// 用 Lstat：链接匹配项只算链接本身的大小（绝不算目标），与全仓不变量一致。
+		fi, err := os.Lstat(m)
+		if err != nil {
+			// 竞态：glob 列出后到 Lstat 之间被删除。跳过即可。
+			if os.IsNotExist(err) {
+				continue
+			}
+			errs = append(errs, ScanError{Path: m, Err: err})
+			continue
+		}
+		var (
+			size       int64
+			files      int
+			sharedSize int64
+			serr       []ScanError
+		)
+		if fi.IsDir() && fi.Mode()&fs.ModeSymlink == 0 {
+			size, files, sharedSize, serr = s.sizeTree(m)
+		} else {
+			size = sizeOf(fi)
+			files = 1
+		}
+		errs = append(errs, serr...)
+
+		// 用有效 mtime（entryAge，遵守 AgeBy）驱动 finalize 的 recency 判定与
+		// 年龄桶。直接用目录自身的 mtime 是错的：往目录里写文件会把它刷成"现在"，
+		// 于是 24h recency 守卫会拦掉所有目录候选。链接/文件条目 entryAge 退化为
+		// 自身 mtime，行为不变。
+		eff := s.entryAge(m, fi, tgt.AgeBy)
+		c := domain.Candidate{
+			Key:             domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
+			AgentName:       a.Name,
+			AgentColor:      a.Color,
+			Kind:            comp.Kind,
+			ComponentID:     comp.ID,
+			TargetID:        tgt.ID,
+			ResolvedPath:    m,
+			DisplayPath:     displayPath(s.opts.Env, m),
+			Risk:            tgt.Risk,
+			Size:            size,
+			Files:           files,
+			SharedSize:      sharedSize,
+			ModTime:         eff,
+			Description:     tgt.Description,
+			OfficialCommand: tgt.OfficialCommand,
+		}
+		s.finalize(&c, tgt, eff, rootReason)
+		s.applyAgeGate(&c, tgt, eff)
+		out = append(out, c)
+	}
+	return out, errs
+}
+
+// scanStaleVersions 把 root 下形如 "<name>-<version>" 的条目按 name 分组，只保留
+// 每组最新的一个，其余各发一个叶子候选（对标 390 的 old_versions 模式与 cx-clear
+// 的 STALE_VERSIONS 匹配）。用于 Electron 更新器残留、旧运行时等。
+//
+// 安全：只对 root 的直接子项分组，不递归、不跟随链接（链接子项只算自身大小）；
+// 每个候选仍要过 finalize 的 guard.Judge。无法解析出版本号的条目一律当作"唯一
+// 版本"保留，绝不误删。
+func (s *Scanner) scanStaleVersions(ctx context.Context, a *registry.Agent, comp domain.AgentComponent, tgt domain.Target, root, rootReason string) ([]domain.Candidate, []ScanError) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, []ScanError{{Path: root, Err: err}}
+	}
+
+	type versioned struct {
+		full    string // 完整条目名（含版本），emit 用它拼路径
+		base    string // 去掉版本号的名字，用于分组
+		version string
+		mod     time.Time
+	}
+	var items []versioned
+	for _, e := range entries {
+		name := e.Name()
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if base, ver, ok := splitNameVersion(name); ok {
+			items = append(items, versioned{full: name, base: base, version: ver, mod: fi.ModTime()})
+		}
+		// 无法解析版本号的条目：视为唯一版本，绝不当候选（保留）。
+	}
+
+	// 按 name 分组，每组保留 mod 最新的一个。
+	type group struct {
+		keep    versioned
+		stale   []versioned
+		hasKeep bool
+	}
+	groups := map[string]*group{}
+	var order []string
+	for _, it := range items {
+		g, ok := groups[it.base]
+		if !ok {
+			g = &group{}
+			groups[it.base] = g
+			order = append(order, it.base)
+		}
+		switch {
+		case !g.hasKeep || it.mod.After(g.keep.mod):
+			if g.hasKeep {
+				g.stale = append(g.stale, g.keep)
+			}
+			g.keep = it
+			g.hasKeep = true
+		default:
+			g.stale = append(g.stale, it)
+		}
+	}
+
+	var (
+		out  []domain.Candidate
+		errs []ScanError
+	)
+	emit := func(name string) {
+		if err := ctx.Err(); err != nil {
+			return
+		}
+		child := filepath.Join(root, name)
+		// Lstat：绝不跟随链接。
+		fi, err := os.Lstat(child)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				errs = append(errs, ScanError{Path: child, Err: err})
+			}
+			return
+		}
+		var (
+			size       int64
+			files      int
+			sharedSize int64
+			serr       []ScanError
+		)
+		if fi.IsDir() && fi.Mode()&fs.ModeSymlink == 0 {
+			size, files, sharedSize, serr = s.sizeTree(child)
+		} else {
+			size = sizeOf(fi)
+			files = 1
+		}
+		errs = append(errs, serr...)
+
+		// 与 glob 同理：用有效 mtime（AgeBy）驱动 recency 判定与年龄桶，再应用
+		// 目标级 Age 门控。目录自身的 mtime 会被最近写入刷新，不能反映真实新鲜度。
+		eff := s.entryAge(child, fi, tgt.AgeBy)
+		c := domain.Candidate{
+			Key:             domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
+			AgentName:       a.Name,
+			AgentColor:      a.Color,
+			Kind:            comp.Kind,
+			ComponentID:     comp.ID,
+			TargetID:        tgt.ID,
+			ResolvedPath:    child,
+			DisplayPath:     displayPath(s.opts.Env, child),
+			Risk:            tgt.Risk,
+			Size:            size,
+			Files:           files,
+			SharedSize:      sharedSize,
+			ModTime:         eff,
+			Description:     tgt.Description,
+			OfficialCommand: tgt.OfficialCommand,
+		}
+		s.finalize(&c, tgt, eff, rootReason)
+		s.applyAgeGate(&c, tgt, eff)
+		out = append(out, c)
+	}
+
+	for _, n := range order {
+		for _, st := range groups[n].stale {
+			emit(st.full)
+		}
+	}
+	return out, errs
+}
+
+// versionRe 匹配结尾的版本号段，如 "app-1.2.3" → base="app", version="1.2.3"。
+// 它要求 "-" 后紧跟至少一个数字，避免把 "my-tool-beta" 这类非版本名误拆。
+var versionRe = regexp.MustCompile(`^(.+)-([0-9][0-9A-Za-z.\-_]*)$`)
+
+// splitNameVersion 从形如 "<name>-<version>" 的条目名解析出 (name, version)。
+// ok=false 表示无法可靠解析（例如纯名字、或 "-" 后无数字），调用方应将其视为
+// "唯一版本" 保留，绝不误删。
+func splitNameVersion(name string) (base, version string, ok bool) {
+	m := versionRe.FindStringSubmatch(name)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// entryAge 计算"这个条目多老了"所依据的 mtime，遵守 Target.AgeBy 语义：
+//
+//   - "" / "file"：用条目自身的 mtime（Lstat，绝不跟随链接）。
+//   - "entry"：用条目**内容**中最新的 mtime。这对目录至关重要——往目录里写文件
+//     会把目录自身的 mtime 刷新为"现在"，但目录真正的"新鲜度"取决于它最近被
+//     使用的时间。这正是 domain 里 AgeBy 字段注释定义、却长期未被消费的语义。
+//     无内容时兜底用目录自身的 mtime。
+//
+// 它从不跟随 symlink：对链接条目只用 Lstat 的时间。
+func (s *Scanner) entryAge(path string, fi os.FileInfo, ageBy string) time.Time {
+	mt := fi.ModTime()
+	if ageBy != "entry" || !fi.IsDir() || fi.Mode()&fs.ModeSymlink != 0 {
+		return mt
+	}
+	// 目录：只取其内容中最新的 mtime（不含目录自身的 mtime——它会被最近写入
+	// 刷新为"现在"，不能反映真实使用时间）。无内容时兜底用目录自身。
+	// 注意 newest 初值必须是零值：不能用 mt 兜底，否则"目录刚被写入 + 内容很旧"
+	// 会被算成"目录很新"，正是这里要消除的误判。
+	var (
+		newest time.Time
+		found  bool
+	)
+	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // 读取错误不致命；跳过该条目继续
+		}
+		if p == path {
+			return nil // 跳过目录自身（它的 mtime 会被最近写入刷新）
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			// 链接：用链接自身的时间，绝不跟随。
+			if lfi, lerr := os.Lstat(p); lerr == nil {
+				found = true
+				if lfi.ModTime().After(newest) {
+					newest = lfi.ModTime()
+				}
+			}
+			return nil
+		}
+		if dfi, ierr := d.Info(); ierr == nil {
+			found = true
+			if dfi.ModTime().After(newest) {
+				newest = dfi.ModTime()
+			}
+		}
+		return nil
+	})
+	if !found || newest.IsZero() {
+		return mt
+	}
+	return newest
 }
 
 // scanContents 对 root 的每个顶层子项各抛出一个候选，每个都独立计算大小并按年龄
@@ -202,10 +481,11 @@ func (s *Scanner) scanContents(ctx context.Context, a *registry.Agent, comp doma
 			defer func() { <-sem }()
 
 			var (
-				size  int64
-				files int
-				mtime time.Time
-				serr  []ScanError
+				size       int64
+				files      int
+				sharedSize int64
+				mtime      time.Time
+				serr       []ScanError
 			)
 			switch {
 			case entryType&fs.ModeSymlink != 0:
@@ -220,7 +500,7 @@ func (s *Scanner) scanContents(ctx context.Context, a *registry.Agent, comp doma
 					serr = []ScanError{{Path: child, Err: err}}
 				}
 			case entryType.IsDir():
-				size, files, serr = s.sizeTree(child)
+				size, files, sharedSize, serr = s.sizeTree(child)
 			default:
 				if fi, err := os.Stat(child); err == nil {
 					size = sizeOf(fi)
@@ -231,19 +511,21 @@ func (s *Scanner) scanContents(ctx context.Context, a *registry.Agent, comp doma
 			}
 
 			c := domain.Candidate{
-				Key:          domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
-				AgentName:    a.Name,
-				AgentColor:   a.Color,
-				Kind:         comp.Kind,
-				ComponentID:  comp.ID,
-				TargetID:     tgt.ID,
-				ResolvedPath: child,
-				DisplayPath:  displayPath(s.opts.Env, child),
-				Risk:         tgt.Risk,
-				Size:         size,
-				Files:        files,
-				ModTime:      mtime,
-				Description:  tgt.Description,
+				Key:             domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
+				AgentName:       a.Name,
+				AgentColor:      a.Color,
+				Kind:            comp.Kind,
+				ComponentID:     comp.ID,
+				TargetID:        tgt.ID,
+				ResolvedPath:    child,
+				DisplayPath:     displayPath(s.opts.Env, child),
+				Risk:            tgt.Risk,
+				Size:            size,
+				Files:           files,
+				SharedSize:      sharedSize,
+				ModTime:         mtime,
+				Description:     tgt.Description,
+				OfficialCommand: tgt.OfficialCommand,
 			}
 			s.finalize(&c, tgt, mtime, rootReason)
 
@@ -294,22 +576,45 @@ func (s *Scanner) finalize(c *domain.Candidate, tgt domain.Target, mtime time.Ti
 	}
 }
 
+// applyAgeGate 在 finalize 之后应用 target 声明的最小年龄门控（Target.Age > 0）。
+// 它用 entryAge（遵守 Target.AgeBy 语义）计算候选项的有效年龄，而非目录自身的
+// mtime——往目录里写文件会把目录 mtime 刷新为"现在"，但目录真正的"新鲜度"取决于
+// 它最近被使用的时间。Age == 0 时是 no-op（现有 target 均未设置 Age）。
+//
+// 它只收紧选择（把 Selected 置 false），绝不放宽：一个被 guard 锁定的候选不会被
+// 这里重新打开。
+func (s *Scanner) applyAgeGate(c *domain.Candidate, tgt domain.Target, effAge time.Time) {
+	if tgt.Age <= 0 || effAge.IsZero() {
+		return
+	}
+	if s.opts.Now.Sub(effAge) >= tgt.Age {
+		return
+	}
+	if c.Selected {
+		c.Selected = false
+		if c.LockReason == "" {
+			c.LockReason = "newer than target minimum age"
+		}
+	}
+}
+
 // candidate 为整目录或文件目标构建单个候选。
 func (s *Scanner) candidate(a *registry.Agent, comp domain.AgentComponent, tgt domain.Target, path string, fi os.FileInfo, locked bool, reason string) domain.Candidate {
 	c := domain.Candidate{
-		Key:          domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
-		AgentName:    a.Name,
-		AgentColor:   a.Color,
-		Kind:         comp.Kind,
-		ComponentID:  comp.ID,
-		TargetID:     tgt.ID,
-		ResolvedPath: path,
-		DisplayPath:  displayPath(s.opts.Env, path),
-		Risk:         tgt.Risk,
-		Size:         sizeOf(fi),
-		Files:        1,
-		ModTime:      fi.ModTime(),
-		Description:  tgt.Description,
+		Key:             domain.TargetKey{AgentID: a.ID, ComponentID: comp.ID, TargetID: tgt.ID},
+		AgentName:       a.Name,
+		AgentColor:      a.Color,
+		Kind:            comp.Kind,
+		ComponentID:     comp.ID,
+		TargetID:        tgt.ID,
+		ResolvedPath:    path,
+		DisplayPath:     displayPath(s.opts.Env, path),
+		Risk:            tgt.Risk,
+		Size:            sizeOf(fi),
+		Files:           1,
+		ModTime:         fi.ModTime(),
+		Description:     tgt.Description,
+		OfficialCommand: tgt.OfficialCommand,
 	}
 	s.finalize(&c, tgt, fi.ModTime(), reason)
 	if locked {
@@ -322,20 +627,33 @@ func (s *Scanner) candidate(a *registry.Agent, comp domain.AgentComponent, tgt d
 	return c
 }
 
-// sizeTree 返回一个目录的 (totalBytes, fileCount)，绝不跟随 symlink。
-// 各条目的读取错误会被收集，不会导致致命错误。
-func (s *Scanner) sizeTree(root string) (int64, int, []ScanError) {
-	var (
-		size  int64
-		files int
-		errs  []ScanError
-	)
+// sizeTree 返回一棵目录树的大小度量。绝不跟随 symlink。各条目的读取错误会被
+// 收集，不会导致致命错误。
+//
+// 语义（诚实反映可回收量）：
+//
+//	size        = 逐文件累加（与历史行为一致；用户看到的"显示体积"）
+//	sharedSize  = 其中因硬链接被树内其他路径重复引用而**虚增**的部分
+//	可回收量     = size - sharedSize（删除该候选项后磁盘上真正释放的字节）
+//
+// 典型场景是 Hugging Face hub：一个 blob 被硬链接进 blobs/ 和多个
+// snapshots/<rev>/。朴素地逐文件累加会把同一 inode 算多次（例如 5 处引用 →
+// 5×2048），但磁盘上只存一份，删除后也只释放 2048 —— 于是 sharedSize 记下
+// 4×2048 的虚增，size - sharedSize 恰好是真实可回收量。
+//
+// 在没有稳定 inode 的平台（Windows）上 hardlinkKey 返回 ok=false，去重被跳过：
+// sharedSize 恒为 0，size 保持逐文件累加（此时没有硬链修正，是诚实的上界）。
+func (s *Scanner) sizeTree(root string) (size int64, files int, sharedSize int64, errs []ScanError) {
+	// seen 记录本棵树内已出现过一次以上的 (dev, inode)，用于识别重复引用。
+	seen := map[[2]uint64]bool{}
+
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, ScanError{Path: p, Err: err})
 			return nil // keep walking siblings
 		}
-		// 绝不跟随链接。链接本身的大小计入总量，目标的大小不计入。
+		// 绝不跟随链接。链接自身的大小计入总量，目标的大小不计入。链接不参与
+		// 硬链接去重（sizeOf(链接) 是链接条目自身的大小，不是目标的大小）。
 		if d.Type()&fs.ModeSymlink != 0 {
 			if fi, serr := os.Lstat(p); serr == nil {
 				size += sizeOf(fi)
@@ -351,14 +669,29 @@ func (s *Scanner) sizeTree(root string) (int64, int, []ScanError) {
 			errs = append(errs, ScanError{Path: p, Err: serr})
 			return nil
 		}
-		size += sizeOf(fi)
 		files++
+		sz := sizeOf(fi)
+		// 硬链接重复引用：第 2..N 次出现同一 inode 时，这一份并不在磁盘上新增
+		// 占用 —— 它只是对同一物理文件的又一次路径引用，删除后也不会多释放。
+		// 所以它计入 sharedSize（虚增部分），而非 size 的"真实磁盘占用"。
+		// size 仍逐文件累加，因此可回收量 = size - sharedSize 是诚实的。
+		// size 始终逐文件累加（显示体积）。
+		size += sz
+		if dev, ino, ok := hardlinkKey(fi); ok {
+			key := [2]uint64{dev, ino}
+			if seen[key] {
+				// 重复引用：计入虚增部分，供"可回收量 = size - sharedSize"。
+				sharedSize += sz
+				return nil
+			}
+			seen[key] = true
+		}
 		return nil
 	})
 	if err != nil {
 		errs = append(errs, ScanError{Path: root, Err: err})
 	}
-	return size, files, errs
+	return size, files, sharedSize, errs
 }
 
 func sizeOf(fi os.FileInfo) int64 {

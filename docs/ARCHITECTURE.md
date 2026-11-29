@@ -24,9 +24,8 @@
 - [8. AI-first CLI 契约](#8-ai-first-cli-契约)
 - [9. 测试策略](#9-测试策略)
 - [10. GUI 与托盘（M2）](#10-gui-与托盘m2)
-- [11. 插件系统（M3）](#11-插件系统m3)
-- [12. 打包与签名（M5）](#12-打包与签名m5)
-- [13. 里程碑](#13-里程碑)
+- [11. 打包与签名（M5）](#11-打包与签名m5)
+- [12. 里程碑](#12-里程碑)
 - [附录 A：真实磁盘样本](#附录-a真实磁盘样本)
 
 ---
@@ -260,26 +259,19 @@ Wails 后端，`App.tsx` 用 `web/src/fixture.ts` 兜底，使 UI 能在纯浏�
 [STORAGE_MAP.md](./STORAGE_MAP.md)（需后端提供
 `Aggregate(root, candidates) StorageNode`）。
 
-## 11. 插件系统（M3）
-
-声明式 `agents.d/`（规则文件，无需重编译）+ 原生 `pluginrt` 运行时。**API
-表面须先在 `docs/` 里设计好**再实现 —— 不临时随手引入（见
-[AGENTS.md](../AGENTS.md)）。
-
-## 12. 打包与签名（M5）
+## 11. 打包与签名（M5）
 
 macOS 公证（notarization）+ Windows Authenticode 签名。
 
 ---
 
-## 13. 里程碑
+## 12. 里程碑
 
 | M | 范围 | 状态 |
 |---|---|---|
 | M0 | 核心引擎：domain、paths、safety、registry、只读 scan、AI-first CLI | ✅ 完成，已测 |
 | M1 | 治理脚手架、权限/策略层、trash 后端、plan + clean + undo | 🚧 进行中 |
 | M2 | Wails GUI + 菜单栏托盘（体验稿的 React 实现） | ⏳ |
-| M3 | 插件系统（声明式 `agents.d/` + 原生 `pluginrt`） | ⏳ |
 | M4 | 常驻托盘、低磁盘守卫、顾问（可选 AI） | ⏳ |
 | M5 | 打包 + 签名（macOS 公证、Windows Authenticode） | ⏳ |
 

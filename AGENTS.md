@@ -68,7 +68,10 @@ is unavailable, offer nothing rather than hard-delete).
 - Add a new runtime dependency.
 - Change the risk-tier semantics or the selection defaults.
 - Add a Windows-only or macOS-only behavior without a cross-platform fallback.
-- Introduce a plugin API surface (M3) — design it first in `docs/`.
+- Add a new agent or cleanup target anywhere other than `internal/registry` — there
+  is no plugin system; every agent and cleanup type is built into the host registry.
+- Reintroduce a plugin/extension API surface — it was deliberately removed. Design
+  it in `docs/` and get sign-off first.
 - Bump the Go version or restructure `internal/`.
 
 ## Commit style

@@ -21,7 +21,6 @@ import (
 
 	"github.com/HanoCode/agent-cache-clean/internal/domain"
 	"github.com/HanoCode/agent-cache-clean/internal/paths"
-	"github.com/HanoCode/agent-cache-clean/internal/plugin"
 	"github.com/HanoCode/agent-cache-clean/internal/policy"
 	"github.com/HanoCode/agent-cache-clean/internal/proc"
 	"github.com/HanoCode/agent-cache-clean/internal/registry"
@@ -59,7 +58,7 @@ func ScanAndAuthorize(
 	maxEntries int,
 	maxBytes int64,
 ) ([]domain.Candidate, *policy.Authorizer, error) {
-	reg := plugin.LoadFromEnv(env).Build(env)
+	reg := registry.Builtins(env)
 	sc := scan.New(scan.Options{Env: env, Workers: workers})
 	res, err := sc.Run(ctx, reg, agents)
 	if err != nil {
@@ -149,14 +148,20 @@ type CandidateJSON struct {
 	DisplayPath  string        `json:"displayPath"`
 	Risk         string        `json:"risk"`
 	Size         int64         `json:"size"`
-	Files        int           `json:"files"`
-	ModTime      string        `json:"modTime"`
-	AgeBucket    string        `json:"ageBucket"`
-	Selected     bool          `json:"selected"`
-	Locked       bool          `json:"locked"`
-	LockReason   string        `json:"lockReason"`
-	Description  string        `json:"description"`
-	RunSafe      bool          `json:"runSafe"`
+	// SharedSize 是 Size 中因硬链接被树内其他路径重复引用而虚增的部分。
+	// 可回收量 = size - sharedSize。>0 时前端应渲染"其中 X 共享、删除不会释放"。
+	SharedSize  int64  `json:"sharedSize"`
+	Files       int    `json:"files"`
+	ModTime     string `json:"modTime"`
+	AgeBucket   string `json:"ageBucket"`
+	Selected    bool   `json:"selected"`
+	Locked      bool   `json:"locked"`
+	LockReason  string `json:"lockReason"`
+	Description string `json:"description"`
+	RunSafe     bool   `json:"runSafe"`
+	// OfficialCommand 是策略 B 的 UI 引导（measure-only 目标）：一条可一键复制的
+	// 官方清理命令。纯展示字符串，宿主绝不执行。空串表示无引导。
+	OfficialCommand string `json:"officialCommand"`
 }
 
 // TotalsJSON 对应 types.ts 的 Totals。
@@ -191,23 +196,25 @@ func ToCandidateJSON(c domain.Candidate) CandidateJSON {
 			ComponentID: c.Key.ComponentID,
 			TargetID:    c.Key.TargetID,
 		},
-		AgentName:    c.AgentName,
-		AgentColor:   c.AgentColor,
-		Kind:         string(c.Kind),
-		ComponentID:  c.ComponentID,
-		TargetID:     c.TargetID,
-		ResolvedPath: c.ResolvedPath,
-		DisplayPath:  c.DisplayPath,
-		Risk:         string(c.Risk),
-		Size:         c.Size,
-		Files:        c.Files,
-		ModTime:      mt,
-		AgeBucket:    ageBucketName(c.AgeBucket),
-		Selected:     c.Selected,
-		Locked:       c.Locked,
-		LockReason:   c.LockReason,
-		Description:  c.Description,
-		RunSafe:      c.RunSafe,
+		AgentName:       c.AgentName,
+		AgentColor:      c.AgentColor,
+		Kind:            string(c.Kind),
+		ComponentID:     c.ComponentID,
+		TargetID:        c.TargetID,
+		ResolvedPath:    c.ResolvedPath,
+		DisplayPath:     c.DisplayPath,
+		Risk:            string(c.Risk),
+		Size:            c.Size,
+		SharedSize:      c.SharedSize,
+		Files:           c.Files,
+		ModTime:         mt,
+		AgeBucket:       ageBucketName(c.AgeBucket),
+		Selected:        c.Selected,
+		Locked:          c.Locked,
+		LockReason:      c.LockReason,
+		Description:     c.Description,
+		RunSafe:         c.RunSafe,
+		OfficialCommand: c.OfficialCommand,
 	}
 }
 

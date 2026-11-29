@@ -135,6 +135,9 @@ func (a *Authorizer) granted(c Capability) bool { return a.in.Granted[c] }
 func (a *Authorizer) Authorize(c domain.Candidate) Decision {
 	// ---- 第 1 道闸门：规则闸门（风险等级）----
 	if !c.Risk.Selectable() {
+		if c.Risk == domain.RiskMeasureOnly {
+			return Decision{Effect: Skip, Reason: "模型权重只测量、不删除：请用官方命令（ollama rm / hf cache rm）清理"}
+		}
 		return Decision{Effect: Skip, Reason: "风险等级不可清理（保护/未识别）"}
 	}
 	if c.Locked {

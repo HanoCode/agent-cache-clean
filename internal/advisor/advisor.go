@@ -36,9 +36,9 @@ const (
 // Advice is the advisor's output for one candidate.
 type Advice struct {
 	Candidate       domain.Candidate `json:"candidate"`
-	Reason          string            `json:"reason"`
-	Severity        Severity          `json:"severity"`
-	SuggestedAction SuggestedAction   `json:"suggestedAction"`
+	Reason          string           `json:"reason"`
+	Severity        Severity         `json:"severity"`
+	SuggestedAction SuggestedAction  `json:"suggestedAction"`
 }
 
 // AdviceReport is the full report for a batch of candidates.
@@ -118,6 +118,8 @@ func heuristicAdvice(c domain.Candidate) (string, Severity, SuggestedAction) {
 	switch c.Risk {
 	case domain.RiskProtected, domain.RiskUnknown:
 		return "受保护或未识别，默认保留", SeverityProtected, ActionKeep
+	case domain.RiskMeasureOnly:
+		return "模型权重只测量、不删除：请用官方命令（如 ollama rm / hf cache rm）自行清理", SeverityProtected, ActionKeep
 	case domain.RiskSensitive:
 		if c.Risk.Selectable() {
 			return "敏感数据，需人工确认后才可清理", SeverityRisky, ActionReview

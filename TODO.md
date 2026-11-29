@@ -2,6 +2,9 @@
 
 > 按里程碑拆解的待办事项。状态以 [PROJECTS.md](PROJECTS.md#milestones) 为准;
 > 每一项都受 [AGENTS.md](AGENTS.md) 中的不变量约束。
+>
+> 📚 对 `temp/` 下 6 个参考项目的调研 + AI/编程工具缓存**覆盖分析**见
+> [docs/REFERENCES.md](docs/REFERENCES.md)（含覆盖缺口 ROI 排序表）。
 
 ## M0 — 核心引擎 ✅ 已完成
 
@@ -13,7 +16,7 @@
 - [x] 并行只读扫描器(有界 worker、可取消、绝不跟随软链接)
 - [x] AI-first CLI(`agents` / `scan` / `schema`)
 
-## M1 — 治理、策略层、清理 + 撤销 🚧 进行中
+## M1 — 治理、策略层、清理 + 撤销 ✅ 已完成
 
 - [x] **`clean` 执行器** —— `internal/clean`: 冻结计划 + 身份复核
       (inode/size/mtime TOCTOU) + 通过 `trash.Trash` 移动；只读预览
@@ -39,7 +42,7 @@
       已消失文件 no-op、后端错误记失败；policy 预览/拒绝保护项测试；
       `make all` + win cross-compile + race 全绿。
 
-## M2 — GUI + 托盘 🚧 进行中
+## M2 — GUI + 托盘 ✅ 已完成
 
 - [x] **Wails 外壳 + 后端绑定** —— `wails.json`(frontend:dir=web,
       build:tags=gui) + 根 `main_gui.go`(package main → 绑定命名空间
@@ -61,10 +64,13 @@
       `confirm` 只在用户点确认后才传，结构上不可能误删。
 - [x] 用真实扫描状态驱动 **Organism**(`web/src/components/Organism.tsx`)，
       替换掉当前的 fixture。
-- [ ] 菜单栏托盘 — ⛔ **阻塞**: Wails v2.16.0 的系统托盘仍是 onhold
-      (`pkg/buildassets/onhold/tray`)，`options.App` 无挂载点、runtime 无公开
-      API。需等 Wails 正式发布 tray，或引入第三方 systray 库（需先在 docs/
-      设计并说明依赖理由，依 AGENTS.md）。
+- [x] **菜单栏托盘** —— Wails `v3.0.0-beta.24` 已带完整跨平台 `SystemTray`
+      (此前 TODO 记的「v2.16.0 onhold」已过时，项目实际用 v3 beta.24)。新增
+      `internal/tray`：纯逻辑菜单/路由 + 守卫生命周期，可单测、**不导入
+      `internal/clean`/`internal/policy`**（托盘结构上无删除路径）。左键开窗，
+      右键菜单：打开 / 打开并扫描（发 `tray:scan` 事件，前端执行只读扫描）/
+      启停低磁盘守卫 / 退出。macOS 用 `ActivationPolicyAccessory` 常驻，
+      `SetTemplateIcon` 自适应明暗。
 - [x] 移除虚拟数据(`fixture.ts` 已删除)；App 现从 Wails 绑定或
       `web/public/scan.json` 加载真实扫描数据。
 - [x] **三视图 + 侧栏导航** —— `App.tsx` 加 `.nav` 侧栏(首页/Agent/缓存明细，
@@ -83,16 +89,16 @@
       调色板，未引入新 CSS 类。(STORAGE_MAP.md 的嵌套 squarify 布局留作后续
       视觉增强；当前用可下钻列表表达同样的「整体→模块→子模块」阅读方式。)
 
-## M3 — 插件系统 ⏳
+## M4 — 常驻托盘、磁盘守卫、顾问 ✅ 已完成
 
-- [ ] 声明式 `agents.d/`(规则文件,无需重新编译)。
-- [ ] 原生 `pluginrt` 运行时 —— 先在 `docs/` 里设计好 API 表面
-      (依 [AGENTS.md](AGENTS.md),不要临时随手引入)。
+> 托盘宿主在 `internal/tray` + `main_gui.go`(与 M2 菜单栏托盘是同一组件);
+> 守卫/通知/顾问见 `internal/guard`、`internal/notify`、`internal/advisor`。
+> 本里程碑把此前「已实现但从未接线」的 guard 与 notify 真正接到常驻托盘上。
 
-## M4 — 常驻托盘、磁盘守卫、顾问 ✅
-
-- [x] 低磁盘后台守卫(`CapAutostart`)。
-- [x] 操作系统通知(`CapNotify`)。
+- [x] 常驻托盘 —— 与 M2 菜单栏托盘同源,`ActivationPolicyAccessory` 常驻。
+- [x] 低磁盘后台守卫(`CapAutostart`)—— 托盘菜单可启停,随托盘常驻运行。
+- [x] 操作系统通知(`CapNotify`)—— 守卫发现低磁盘时经 `notify.DefaultSender`
+      弹真实 OS 通知(此前 `DefaultSender` 一直是 `noopSender`,托盘首次让它生效)。
 - [x] 可选的 AI 顾问 —— **只做分类,绝不删除**。
 
 ## M5 — 打包 + 签名 ⏳
@@ -142,6 +148,55 @@
 
 ### 推迟到 M3/M4
 - [ ] 孤儿模型发现（解析工作流图 / 引用计数）——只读分析功能，不挂 `registry`。
+
+## 扩展：参考调研驱动的覆盖缺口 ⏳ 待排期
+
+> 依据 [docs/REFERENCES.md](docs/REFERENCES.md) §3.2/§5 对 6 个参考项目的代码调研。
+> **安全模型无需补**（已是领先项）；这里只补**覆盖广度**，且全部「只增不减」——
+> 新 agent 直接加进 `internal/registry`，天然过同一 safety gate（不违反任何不变量）。
+
+### P0（枚举/模式已就绪，ROI 最高）
+- [x] 实现 `TargetGlob` / `TargetStaleVersions` 扫描 —— `scan.go` 新增 `scanGlob`
+      / `scanStaleVersions`（glob 必须在 `os.Stat` 前分流；stale 按 `<name>-<version>`
+      分组保最新，无法解析版本绝不删）。**顺带激活了死字段 `AgeBy`**：新增
+      `entryAge()` 取"条目内容最新 mtime"（`newest` 初值必须为零值，否则"目录刚写入
+      + 内容很旧"被误判为"目录很新"），并接 `applyAgeGate()` 应用 `Target.Age`。
+      4 个测试 + race + 全仓回归全绿。
+- [x] 本地模型权重缓存（策略 B：measure-only）—— 新增 `RiskMeasureOnly` 风险级别
+      （与 protected/unknown 同样在 domain 层 `Selectable()==false`，结构性杜绝进
+      policy→clean 删除流水线），全链路落地（domain/advisor/engine-storage/
+      前端 types.ts+App.tsx+CSS）。新增 `modelcache` 子系统 agent
+      （Home `~` + 绝对 RelPath，照 `depcache` 范式），四组件：Ollama / LM Studio /
+      HF Hub / oMLX，全部 measure-only。policy 对 measure-only 候选即使有确认令牌
+      +硬删 capability 也 Skip。
+      domain + policy 各有测试锁定"永不删除"。遵守「权重只测量、绝不自动删除」原则。
+- [x] HF 硬链接共享度量（诚实性修复）—— `sizeTree` 按 inode 去重：同一 inode 被
+      树内多路径引用（HF hub 的 blobs/ + snapshots/<rev>/）时，`size` 仍逐文件累加
+      （显示体积），重复引用计入新字段 `Candidate.SharedSize`，**可回收量 =
+      size - sharedSize**（删除后真正释放）。新增平台辅助 `hardlinkKey`（Unix 用
+      dev+inode，Windows 无稳定 inode → 诚实回退 sharedSize=0）。JSON 契约 +
+      前端 types.ts + 详情视图均暴露 sharedSize（>0 渲染"硬链接共享，删除后不释放，
+      实际可回收 X"）。2 个测试（含真实 `os.Link` 造 5 路径引用同 inode）+ race +
+      前端 tsc 全绿。
+
+### P1
+- [ ] 扩展 `depcache`（现仅 npm + uv）→ pnpm / yarn / bun / cargo / go-build / pip /
+      Xcode DerivedData / Playwright。多为纯路径 + `TargetContents`，工作量小。
+- [ ] 扩展 agent 家族（Windsurf / Trae / Kiro / Qoder / Antigravity / ChatGPT Desktop）——
+      390/cleanzo 覆盖；直接加进 `internal/registry`，无需改引擎。
+
+### P2
+- [ ] 中文生态 AI 应用（豆包 / 文心 / 星火 / 剪映）—— 中文用户真实需求，当前为零
+      （对标 c-ai- 的 config 驱动路径）。
+
+### P3（大工程，正交能力）
+- [ ] AI 会话保留清理（对标 cx-clear `chats/`）—— 按规则删单条对话、甚至原地编辑
+      Cursor `state.vscdb`。与「清缓存」正交，差异化加分但非缓存清理本体。
+
+### 可借鉴的实现技巧（细节见 REFERENCES.md §4）
+- [ ] 清空废纸篓前检测 bin 是否变更（cleanzo `native_trash.go:58`，TOCTOU 守卫）。
+- [ ] 进程不可确认 ⇒ 保守跳过（sansheng `act.py:780`，与现有「枚举失败当运行中」对照校准）。
+- [ ] 时间分桶体积预览（390 `AGE_STEPS`，删除前给「清 7 天前可释放 X」）。
 
 ---
 
